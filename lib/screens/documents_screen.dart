@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../app.dart';
 import '../models/print_document.dart';
 import '../services/print_service.dart';
 import '../state/app_state.dart';
@@ -87,8 +88,8 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     final theme = Theme.of(context);
 
     return AppBackdrop(
-      accent: const Color(0xFF6E4BFF),
-      secondary: const Color(0xFF2F5BFF),
+      accent: WifiPrintApp.brand,
+      secondary: const Color(0xFFD9A15C),
       child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: AppBar(
@@ -278,12 +279,13 @@ class _DocumentCard extends StatelessWidget {
 
   /// 不同文件类型用不同颜色，方便快速扫视。
   List<Color> get _tint => switch (document.kind) {
-    DocumentKind.image => const [Color(0xFF22C7D6), Color(0xFF2F80FF)],
-    DocumentKind.pdf => const [Color(0xFFFF5A6E), Color(0xFFFF8A5C)],
-    DocumentKind.word => const [Color(0xFF3B6BFF), Color(0xFF6E4BFF)],
-    DocumentKind.excel => const [Color(0xFF19B36B), Color(0xFF22C7A8)],
-    DocumentKind.text => const [Color(0xFF6B7280), Color(0xFF9AA3B2)],
-    DocumentKind.other => const [Color(0xFF8A93A6), Color(0xFFB3BAC7)],
+    // 图标底色：按纸张与油墨的色系走，避免满屏彩块。
+    DocumentKind.image => const [Color(0xFF2E8B8B), Color(0xFF3FA7A0)],
+    DocumentKind.pdf => const [Color(0xFFC2534B), Color(0xFFD97A5F)],
+    DocumentKind.word => const [Color(0xFF2F5C97), Color(0xFF4479B8)],
+    DocumentKind.excel => const [Color(0xFF1B6B54), Color(0xFF3E9A72)],
+    DocumentKind.text => const [Color(0xFF6B6A60), Color(0xFF8E8D80)],
+    DocumentKind.other => const [Color(0xFF8A887C), Color(0xFFAAA89A)],
   };
 
   @override
@@ -312,7 +314,7 @@ class _DocumentCard extends StatelessWidget {
             : null,
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF101828).withValues(
+            color: const Color(0xFF2F2C22).withValues(
               alpha: theme.brightness == Brightness.dark ? 0.3 : 0.05,
             ),
             blurRadius: 18,

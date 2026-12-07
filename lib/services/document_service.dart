@@ -61,6 +61,10 @@ class DocumentService {
     return _importPaths(files.map((file) => file.path));
   }
 
+  /// 导入应用外部（例如微信/QQ 分享）传来的本地文件路径。
+  Future<List<PrintDocument>> importShared(Iterable<String> paths) =>
+      _importPaths(paths);
+
   Future<List<PrintDocument>> _importPaths(Iterable<String> paths) async {
     final root = await getApplicationDocumentsDirectory();
     final importDir = Directory('${root.path}/imports');
@@ -73,7 +77,9 @@ class DocumentService {
       final source = File(path);
       if (!await source.exists()) continue;
 
-      final name = path.split(Platform.pathSeparator).last;
+      // 分享进来时原生侧会在文件名前加时间戳避免重名，展示前去掉。
+      final raw = path.split(Platform.pathSeparator).last;
+      final name = raw.replaceFirst(RegExp(r'^\d{10,}_'), '').trim();
       final stamp = DateTime.now().microsecondsSinceEpoch;
       final target = File('${importDir.path}/${stamp}_$name');
       await source.copy(target.path);

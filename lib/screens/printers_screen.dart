@@ -100,8 +100,8 @@ class PrintersScreen extends StatelessWidget {
     final hasCurrent = currentName != null;
 
     return AppBackdrop(
-      accent: const Color(0xFF2F5BFF),
-      secondary: const Color(0xFF00B3C4),
+      accent: WifiPrintApp.brand,
+      secondary: const Color(0xFFD9A15C),
       child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: AppBar(
@@ -132,7 +132,7 @@ class PrintersScreen extends StatelessWidget {
                   borderRadius: BorderRadius.circular(22),
                   boxShadow: [
                     BoxShadow(
-                      color: const Color(0xFF101828).withValues(alpha: 0.05),
+                      color: const Color(0xFF2F2C22).withValues(alpha: 0.05),
                       blurRadius: 20,
                       offset: const Offset(0, 6),
                     ),
@@ -167,7 +167,7 @@ class PrintersScreen extends StatelessWidget {
                   borderRadius: BorderRadius.circular(22),
                   boxShadow: [
                     BoxShadow(
-                      color: const Color(0xFF101828).withValues(alpha: 0.05),
+                      color: const Color(0xFF2F2C22).withValues(alpha: 0.05),
                       blurRadius: 20,
                       offset: const Offset(0, 6),
                     ),
@@ -237,9 +237,10 @@ class _CurrentCard extends StatelessWidget {
                 gradient: LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
+                  // 没选打印机时用浅纸色，别拿一整块深灰压着用户。
                   colors: active
-                      ? const [WifiPrintApp.brand, WifiPrintApp.brandAlt]
-                      : const [Color(0xFF33405B), Color(0xFF1D2434)],
+                      ? const [Color(0xFF09352A), Color(0xFF12503D)]
+                      : const [Color(0xFFF3EEE3), Color(0xFFE8E0CF)],
                 ),
               ),
             ),
@@ -254,7 +255,8 @@ class _CurrentCard extends StatelessWidget {
                 shape: BoxShape.circle,
                 gradient: RadialGradient(
                   colors: [
-                    Colors.white.withValues(alpha: 0.16),
+                    (active ? Colors.white : const Color(0xFFD9A15C))
+                        .withValues(alpha: active ? 0.16 : 0.22),
                     Colors.white.withValues(alpha: 0),
                   ],
                   stops: const [0.2, 1],
@@ -272,7 +274,9 @@ class _CurrentCard extends StatelessWidget {
                     Text(
                       active ? '正在使用' : '还没有选打印机',
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: Colors.white.withValues(alpha: 0.8),
+                        color: active
+                            ? Colors.white.withValues(alpha: 0.8)
+                            : theme.colorScheme.onSurfaceVariant,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -307,9 +311,9 @@ class _CurrentCard extends StatelessWidget {
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          color: Colors.white.withValues(
-                            alpha: active ? 1 : 0.8,
-                          ),
+                          color: active
+                              ? Colors.white
+                              : theme.colorScheme.onSurface,
                           fontSize: active ? 22 : 19,
                           fontWeight: FontWeight.w800,
                           letterSpacing: -0.6,

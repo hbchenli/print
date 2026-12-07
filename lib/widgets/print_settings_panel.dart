@@ -170,6 +170,13 @@ class PrintSettingsPanel extends StatelessWidget {
         if (showPageRange)
           _FieldGroup(
             label: '打印范围',
+            help: '可以这样填（不分大小写，中英文标点都行）：\n'
+                '· 3　只打第 3 页\n'
+                '· 1-5　第 1 到第 5 页\n'
+                '· 3-　第 3 页到最后一页\n'
+                '· -4　第 1 到第 4 页\n'
+                '· 1,3,7　几个单页一起打\n'
+                '· 奇数页 / 偶数页　按单双页打',
             child: _PageRangeField(
               value: settings.pageRange,
               totalPages: totalPages,
@@ -469,30 +476,98 @@ class _FieldGroup extends StatelessWidget {
     required this.label,
     required this.child,
     this.last = false,
+    this.help,
   });
 
   final String label;
   final Widget child;
   final bool last;
 
+  /// 点一下标签旁的「?」弹出的说明气泡。
+  final String? help;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final labelStyle = theme.textTheme.bodySmall?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+      fontWeight: FontWeight.w500,
+    );
+
     return Padding(
       padding: EdgeInsets.only(bottom: last ? 12 : 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            label,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-              fontWeight: FontWeight.w500,
-            ),
+          Row(
+            children: [
+              Text(label, style: labelStyle),
+              if (help != null) ...[
+                const SizedBox(width: 4),
+                _HelpBubble(message: help!),
+              ],
+            ],
           ),
           const SizedBox(height: 7),
           child,
         ],
+      ),
+    );
+  }
+}
+
+/// 标签旁的小问号：点一下弹出气泡说明，不占版面。
+class _HelpBubble extends StatelessWidget {
+  const _HelpBubble({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Tooltip(
+      message: message,
+      triggerMode: TooltipTriggerMode.tap,
+      showDuration: const Duration(seconds: 8),
+      preferBelow: true,
+      margin: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.inverseSurface,
+        borderRadius: BorderRadius.circular(14),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.18),
+            blurRadius: 18,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      textStyle: theme.textTheme.bodySmall?.copyWith(
+        color: theme.colorScheme.onInverseSurface,
+        height: 1.6,
+      ),
+      // 不能套 InkWell：它会吃掉点按，气泡就弹不出来了。
+      child: Container(
+        width: 18,
+        height: 18,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(
+            color: theme.colorScheme.outline,
+            width: 1.2,
+          ),
+        ),
+        child: Text(
+          '?',
+          style: TextStyle(
+            fontSize: 11,
+            height: 1,
+            fontWeight: FontWeight.w700,
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
       ),
     );
   }

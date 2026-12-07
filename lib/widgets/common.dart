@@ -1,12 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../app.dart';
+
 /// 页面背景：渐变底 + 柔和光斑，让白色卡片浮起来。
 class AppBackdrop extends StatelessWidget {
   const AppBackdrop({
     super.key,
     required this.child,
-    this.accent = const Color(0xFF2F5BFF),
-    this.secondary = const Color(0xFF6E4BFF),
+    this.accent = WifiPrintApp.brand,
+    this.secondary = WifiPrintApp.brandAlt,
   });
 
   final Widget child;
@@ -16,9 +18,10 @@ class AppBackdrop extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
+    // 近似纸张的暖白，靠极淡的绿与米色过渡，避免整屏一个死板的色块。
     final colors = dark
-        ? const [Color(0xFF0A0D14), Color(0xFF131725), Color(0xFF0C1018)]
-        : const [Color(0xFFF7F9FF), Color(0xFFEDF1FE), Color(0xFFF7F2FF)];
+        ? const [Color(0xFF0F120E), Color(0xFF171B16), Color(0xFF101411)]
+        : const [Color(0xFFFDFBF6), Color(0xFFF6F4EA), Color(0xFFF2F7F1)];
 
     return Stack(
       children: [
@@ -55,7 +58,7 @@ class AppBackdrop extends StatelessWidget {
           left: -140,
           child: _Glow(
             size: 260,
-            color: const Color(0xFF22C7D6).withValues(alpha: dark ? 0.16 : 0.10),
+            color: const Color(0xFFD9A15C).withValues(alpha: dark ? 0.14 : 0.12),
           ),
         ),
         Positioned.fill(child: child),

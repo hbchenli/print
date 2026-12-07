@@ -288,5 +288,13 @@ void main() {
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/10_settings_page_range.png'),
     );
+
+    // 点「打印范围」旁的问号，确认气泡里把写法说清楚了。
+    await tester.tap(find.text('?'));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/11_page_range_help.png'),
+    );
   });
 }

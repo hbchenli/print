@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../app.dart';
 import '../services/print_service.dart';
 import '../state/app_state.dart';
 import '../widgets/common.dart';
@@ -74,8 +75,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final wifi = state.wifi;
 
     return AppBackdrop(
-      accent: const Color(0xFF19B36B),
-      secondary: const Color(0xFF2F5BFF),
+      accent: WifiPrintApp.brand,
+      secondary: const Color(0xFFD9A15C),
       child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: AppBar(title: const Text('设置')),

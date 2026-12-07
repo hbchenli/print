@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
+import '../state/app_state.dart';
 import 'documents_screen.dart';
 import 'print_screen.dart';
 import 'printers_screen.dart';
@@ -14,6 +16,8 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   int _index = 0;
+  AppState? _state;
+  int _seenShared = 0;
 
   late final List<Widget> _pages = [
     PrintScreen(onOpenPrinters: () => _select(1)),
@@ -22,7 +26,35 @@ class _HomeShellState extends State<HomeShell> {
     const SettingsScreen(),
   ];
 
-  void _select(int index) => setState(() => _index = index);
+  void _select(int index) {
+    setState(() => _index = index);
+    // 切回打印页时顺便核对一次网络，用户可能刚关掉 Wi-Fi。
+    if (index == 0) _state?.refreshNetwork();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final state = context.read<AppState>();
+    if (identical(state, _state)) return;
+    _state?.removeListener(_onStateChanged);
+    _state = state..addListener(_onStateChanged);
+    _seenShared = state.sharedTick;
+  }
+
+  @override
+  void dispose() {
+    _state?.removeListener(_onStateChanged);
+    super.dispose();
+  }
+
+  /// 从微信 / QQ 分享进来后，直接回到「打印」页看当前文件。
+  void _onStateChanged() {
+    final tick = _state?.sharedTick ?? 0;
+    if (tick == _seenShared) return;
+    _seenShared = tick;
+    if (_index != 0) setState(() => _index = 0);
+  }
 
   @override
   Widget build(BuildContext context) {

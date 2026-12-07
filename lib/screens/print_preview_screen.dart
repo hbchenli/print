@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:printing/printing.dart';
 import 'package:provider/provider.dart';
 
+import '../app.dart';
 import '../models/page_range.dart';
 import '../models/print_document.dart';
 import '../services/print_service.dart';
@@ -154,8 +155,8 @@ class _PrintPreviewScreenState extends State<PrintPreviewScreen> {
     final theme = Theme.of(context);
 
     return AppBackdrop(
-      accent: const Color(0xFF6E4BFF),
-      secondary: const Color(0xFF2F80FF),
+      accent: WifiPrintApp.brand,
+      secondary: const Color(0xFFD9A15C),
       child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: AppBar(

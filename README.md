@@ -13,7 +13,7 @@
 | 模块 | 说明 |
 | --- | --- |
 | 打印内容 | PDF 原样打印；图片自动排版为 PDF；纯文本自动分页排版；Word（.docx）与 Excel（.xlsx）转换为 PDF |
-| 导入方式 | 文件选择器（PDF / 图片 / txt / md / csv / docx / xlsx，可识别 .doc/.xls/.ppt 并提示转换）、相册多选、拍照 |
+| 导入方式 | 文件选择器（PDF / 图片 / txt / md / csv / docx / xlsx，可识别 .doc/.xls/.ppt 并提示转换）、相册多选、拍照、微信 / QQ「分享」到本应用 |
 | 打印机 | mDNS/Bonjour（`_ipp._tcp`、`_ipps._tcp`、`_printer._tcp`、`_pdl-datastream._tcp`）自动发现，可保存与设为默认 |
 | 打印属性 | 纸张（A3/A4/A5/B5/Letter/Legal/4×6/5×7/自定义）、方向、边距、缩放、灰度、份数、双面、质量 |
 | 预览 | 生成后的 PDF 逐页栅格化预览，可直接改设置或分享 PDF |

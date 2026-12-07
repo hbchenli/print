@@ -6,8 +6,12 @@ import 'screens/home_shell.dart';
 class WifiPrintApp extends StatelessWidget {
   const WifiPrintApp({super.key});
 
-  static const brand = Color(0xFF2F5BFF);
-  static const brandAlt = Color(0xFF6E4BFF);
+  /// 墨绿：纸张、油墨、印章的颜色，比通用的科技蓝更耐看。
+  static const brand = Color(0xFF0E5741);
+  static const brandAlt = Color(0xFF1C7A5B);
+
+  /// 暖橙：只用在需要眼前一亮的少量点缀上。
+  static const accent = Color(0xFFD07B3C);
 
   ThemeData _theme(Brightness brightness) {
     final dark = brightness == Brightness.dark;
@@ -16,44 +20,44 @@ class WifiPrintApp extends StatelessWidget {
       brightness: brightness,
     );
     final scheme = base.copyWith(
-      primary: dark ? const Color(0xFF9DB6FF) : brand,
-      onPrimary: dark ? const Color(0xFF0A1B4D) : Colors.white,
-      secondary: dark ? const Color(0xFFC3B2FF) : brandAlt,
-      onSecondary: dark ? const Color(0xFF1B0F45) : Colors.white,
+      primary: dark ? const Color(0xFF8FD3B4) : brand,
+      onPrimary: dark ? const Color(0xFF06231A) : Colors.white,
+      secondary: dark ? const Color(0xFFE7B489) : accent,
+      onSecondary: dark ? const Color(0xFF2A1607) : Colors.white,
       primaryContainer: dark
-          ? const Color(0xFF25335F)
-          : const Color(0xFFE5EBFF),
+          ? const Color(0xFF1D3D33)
+          : const Color(0xFFE2EFE8),
       onPrimaryContainer: dark
-          ? const Color(0xFFDCE5FF)
-          : const Color(0xFF10235B),
+          ? const Color(0xFFD3EDE0)
+          : const Color(0xFF0C3A2C),
       secondaryContainer: dark
-          ? const Color(0xFF272238)
-          : const Color(0xFFEDE8FF),
+          ? const Color(0xFF3A2C1E)
+          : const Color(0xFFF6E8DA),
       onSecondaryContainer: dark
-          ? const Color(0xFFDCD2FF)
-          : const Color(0xFF2C1D5E),
-      surface: dark ? const Color(0xFF0B0D12) : const Color(0xFFF4F6FB),
-      onSurface: dark ? const Color(0xFFF1F3F8) : const Color(0xFF10141C),
+          ? const Color(0xFFF3D7BC)
+          : const Color(0xFF4A2A0E),
+      surface: dark ? const Color(0xFF111310) : const Color(0xFFFAF7F0),
+      onSurface: dark ? const Color(0xFFF2F0E9) : const Color(0xFF1B1C17),
       onSurfaceVariant: dark
-          ? const Color(0xFF9DA5B4)
-          : const Color(0xFF66707F),
+          ? const Color(0xFFA6A79D)
+          : const Color(0xFF6B6A60),
       surfaceContainerLowest: dark
-          ? const Color(0xFF12151B)
+          ? const Color(0xFF151713)
           : Colors.white,
-      surfaceContainerLow: dark ? const Color(0xFF161A22) : Colors.white,
+      surfaceContainerLow: dark ? const Color(0xFF1A1D18) : Colors.white,
       surfaceContainer: dark
-          ? const Color(0xFF1D222B)
-          : const Color(0xFFF0F3FA),
+          ? const Color(0xFF212520)
+          : const Color(0xFFF2EDE2),
       surfaceContainerHigh: dark
-          ? const Color(0xFF242A35)
-          : const Color(0xFFE9EEF8),
+          ? const Color(0xFF292E28)
+          : const Color(0xFFECE6D9),
       surfaceContainerHighest: dark
-          ? const Color(0xFF2B323F)
-          : const Color(0xFFE4EAF6),
-      outline: dark ? const Color(0xFF3C434F) : const Color(0xFFC6CDDA),
+          ? const Color(0xFF323831)
+          : const Color(0xFFE6DFD0),
+      outline: dark ? const Color(0xFF454B43) : const Color(0xFFCBC4B4),
       outlineVariant: dark
-          ? const Color(0xFF272D38)
-          : const Color(0xFFE4E9F2),
+          ? const Color(0xFF2E332D)
+          : const Color(0xFFE9E3D6),
     );
 
     final radius = BorderRadius.circular(16);
@@ -271,8 +275,8 @@ class WifiPrintApp extends StatelessWidget {
         behavior: SnackBarBehavior.floating,
         insetPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         backgroundColor: dark
-            ? const Color(0xFF2E3442)
-            : const Color(0xFF141821),
+            ? const Color(0xFF2C332B)
+            : const Color(0xFF23241D),
         contentTextStyle: textTheme.bodyMedium?.copyWith(
           color: Colors.white,
         ),

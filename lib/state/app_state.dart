@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:printing/printing.dart';
 
 import '../models/print_document.dart';
@@ -12,11 +13,12 @@ import '../services/network_service.dart';
 import '../services/print_service.dart';
 import '../services/printer_discovery_service.dart';
 import '../services/settings_store.dart';
+import '../services/share_receiver.dart';
 import '../models/page_range.dart';
 import '../utils/pdf_page_count.dart';
 
 /// 全局状态：打印机、文档、打印参数、Wi-Fi 信息。
-class AppState extends ChangeNotifier {
+class AppState extends ChangeNotifier with WidgetsBindingObserver {
   AppState({
     PrinterDiscoveryService? discovery,
     DocumentService? documents,
@@ -122,6 +124,9 @@ class AppState extends ChangeNotifier {
       _systemPrinter = Printer(url: url, name: name);
     }
     _documentsList = await _documents.loadImported();
+    // 微信 / QQ / 文件管理器「分享」过来的文件，冷启动时在这里补收。
+    ShareReceiver.listen(_absorbShared);
+    unawaited(_drainShared());
     _wifi = await _network.read();
     _subscription = _discovery.stream.listen((printers) {
       _discovered = printers;
@@ -130,6 +135,10 @@ class AppState extends ChangeNotifier {
     });
     _initialized = true;
     _safeNotify();
+    // Wi-Fi 可能在应用运行期间被关闭或切换：
+    // 系统网络变化时立刻刷新，回到前台时再兜底读一次。
+    WidgetsBinding.instance.addObserver(this);
+    NetworkService.listen(() => unawaited(refreshNetwork()));
     await refreshCapabilities();
   }
 
@@ -190,8 +199,20 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> refreshNetwork() async {
-    _wifi = await _network.read();
+    final next = await _network.read();
+    // 只在真正变化时重建界面，避免每次切回前台都闪一下。
+    if (next.connected == _wifi.connected &&
+        next.ssid == _wifi.ssid &&
+        next.ip == _wifi.ip) {
+      return;
+    }
+    _wifi = next;
     _safeNotify();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(refreshNetwork());
   }
 
   Future<void> startScan() async {
@@ -240,6 +261,69 @@ class AppState extends ChangeNotifier {
     final documents = await _documents.pickFiles();
     await addDocuments(documents);
     return documents;
+  }
+
+  int _sharedTick = 0;
+  int _sharedFailed = 0;
+  String? _sharedName;
+  int _sharedCount = 0;
+
+  /// 每收到一次外部分享就加一，界面据此切回「打印」页。
+  int get sharedTick => _sharedTick;
+
+  /// 最近一次分享里，有几个文件因为权限或文件已删除没能读进来。
+  int get sharedFailed => _sharedFailed;
+
+  /// 最近一次分享实际导入的文件名（首个），没有则为 null。
+  String? get sharedName => _sharedName;
+
+  /// 最近一次分享实际导入的文件数。
+  int get sharedCount => _sharedCount;
+
+  /// 导入从微信 / QQ 等应用分享进来的文件，并切换为当前文件。
+  Future<List<PrintDocument>> importShared(Iterable<String> paths) async {
+    final documents = await _documents.importShared(paths);
+    if (documents.isNotEmpty) {
+      await addDocuments(documents);
+      _sharedName = documents.first.name;
+      _sharedCount = documents.length;
+    }
+    _sharedTick++;
+    _safeNotify();
+    return documents;
+  }
+
+  /// 原生侧提示有新分享时，主动去取一次。
+  Future<void> _drainShared() async {
+    final payload = await ShareReceiver.takePending();
+    await applyShared(payload);
+  }
+
+  void _absorbShared(SharedPayload payload) {
+    unawaited(applyShared(payload));
+  }
+
+  /// 把一次分享的结果接到当前文件上：成功就切换过去，失败就只计数。
+  Future<void> applyShared(SharedPayload payload) async {
+    _sharedFailed = payload.failed;
+    _sharedName = null;
+    _sharedCount = 0;
+    if (payload.paths.isEmpty) {
+      // 只失败时也要提示一次，否则点分享后界面毫无反应。
+      if (payload.failed > 0) {
+        _sharedTick++;
+        _safeNotify();
+      }
+      return;
+    }
+    try {
+      await importShared(payload.paths);
+    } catch (_) {
+      // 分享进来的文件可能已被删除或格式不支持，界面上给提示即可。
+      _sharedFailed = payload.paths.length;
+      _sharedTick++;
+      _safeNotify();
+    }
   }
 
   Future<List<PrintDocument>> pickImages({bool fromCamera = false}) async {
@@ -385,6 +469,7 @@ class AppState extends ChangeNotifier {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _disposed = true;
     _subscription?.cancel();
     _discovery.dispose();

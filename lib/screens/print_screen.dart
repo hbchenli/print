@@ -34,10 +34,59 @@ class _PrintScreenState extends State<PrintScreen> {
   /// 「打印范围」只对当前文件有意义，换文件时自动回到全部页面。
   String? _rangeDocId;
 
+  AppState? _state;
+  int _seenShared = 0;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) => _refreshPageCount());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final state = context.read<AppState>();
+    if (identical(state, _state)) return;
+    _state?.removeListener(_onStateChanged);
+    _state = state..addListener(_onStateChanged);
+    _seenShared = state.sharedTick;
+  }
+
+  @override
+  void dispose() {
+    _state?.removeListener(_onStateChanged);
+    super.dispose();
+  }
+
+  /// 从微信 / QQ 分享进来时，明确告诉用户已经加好了。
+  void _onStateChanged() {
+    final tick = _state?.sharedTick ?? 0;
+    if (tick == _seenShared) return;
+    _seenShared = tick;
+    if (!mounted) return;
+    final state = _state;
+    final failed = state?.sharedFailed ?? 0;
+    final name = state?.sharedName;
+    final count = state?.sharedCount ?? 0;
+    if (count == 0) {
+      // 一个都没读进来：说清楚下一步怎么做，别让用户以为分享没反应。
+      showAppSnackBar(
+        context,
+        failed == 1
+            ? '微信没让读取这个文件。可以长按文件 → 用其他应用打开 → 三色打印'
+            : '$failed 个文件都没读到。可以在微信里长按文件 → 用其他应用打开',
+        error: true,
+      );
+      return;
+    }
+    showAppSnackBar(
+      context,
+      [
+        count == 1 && name != null ? '已加入「$name」' : '已加入 $count 个文件',
+        if (failed > 0) '另有 $failed 个没能读取，可在微信里改用「用其他应用打开」',
+      ].join('；'),
+    );
   }
 
   /// 按「文件 + 纸张 + 方向」缓存页数，改设置后需要重算。
@@ -241,12 +290,12 @@ class _PrintScreenState extends State<PrintScreen> {
         appBar: AppBar(
           title: const Text('三色打印'),
           actions: [
-            IconButton(
-              tooltip: '刷新网络信息',
-              onPressed: state.refreshNetwork,
-              icon: const Icon(Icons.wifi_find_outlined, size: 22),
+            _NetworkPill(
+              connected: state.wifi.connected,
+              label: state.wifi.connected ? '已连 Wi-Fi' : '未连 Wi-Fi',
+              onTap: state.refreshNetwork,
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 16),
           ],
         ),
         body: Column(
@@ -326,7 +375,6 @@ class _HeroCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final connected = state.wifi.connected;
     final current = document;
 
     return ClipRRect(
@@ -339,7 +387,8 @@ class _HeroCard extends StatelessWidget {
                 gradient: LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
-                  colors: [WifiPrintApp.brand, WifiPrintApp.brandAlt],
+                  // 深墨绿，像纸上的墨迹；比浅绿更有分量，白字也更清楚。
+                  colors: [Color(0xFF09352A), Color(0xFF12503D)],
                 ),
               ),
             ),
@@ -347,28 +396,20 @@ class _HeroCard extends StatelessWidget {
           Positioned(
             right: -46,
             top: -58,
-            child: _Blob(size: 168, opacity: 0.16),
+            child: _Blob(size: 168, opacity: 0.14, tint: Color(0xFFD9A15C)),
           ),
           Positioned(
             left: -34,
             bottom: -70,
-            child: _Blob(size: 150, opacity: 0.1),
+            child: _Blob(size: 150, opacity: 0.1, tint: Color(0xFF8FD3B4)),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    _GlassChip(
-                      icon: connected ? Icons.wifi : Icons.wifi_off,
-                      label: connected ? '已连 Wi-Fi' : '未连 Wi-Fi',
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 20),
                 if (current == null) ...[
+                  const SizedBox(height: 2),
                   const Text(
                     '选择要打印的文件',
                     style: TextStyle(
@@ -401,16 +442,12 @@ class _HeroCard extends StatelessWidget {
                           width: 46,
                           height: 46,
                           decoration: BoxDecoration(
-                            gradient: const LinearGradient(
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                              colors: [WifiPrintApp.brand, WifiPrintApp.brandAlt],
-                            ),
+                            color: const Color(0xFFF1EDE2),
                             borderRadius: BorderRadius.circular(13),
                           ),
                           child: Icon(
                             _iconFor(current),
-                            color: Colors.white,
+                            color: WifiPrintApp.brand,
                             size: 23,
                           ),
                         ),
@@ -424,7 +461,7 @@ class _HeroCard extends StatelessWidget {
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
-                                  color: Color(0xFF10141C),
+                                  color: Color(0xFF1B1C17),
                                   fontSize: 16,
                                   fontWeight: FontWeight.w700,
                                   letterSpacing: -0.3,
@@ -445,7 +482,7 @@ class _HeroCard extends StatelessWidget {
                                       ),
                                       decoration: BoxDecoration(
                                         color: WifiPrintApp.brand.withValues(
-                                          alpha: 0.12,
+                                          alpha: 0.10,
                                         ),
                                         borderRadius: BorderRadius.circular(999),
                                       ),
@@ -461,7 +498,7 @@ class _HeroCard extends StatelessWidget {
                                   Text(
                                     current.kindLabel,
                                     style: theme.textTheme.bodySmall?.copyWith(
-                                      color: const Color(0xFF66707F),
+                                      color: const Color(0xFF6B6A60),
                                       fontWeight: FontWeight.w500,
                                     ),
                                   ),
@@ -476,7 +513,7 @@ class _HeroCard extends StatelessWidget {
                           icon: const Icon(
                             Icons.close_rounded,
                             size: 20,
-                            color: Color(0xFF8A93A6),
+                            color: Color(0xFF8A887C),
                           ),
                         ),
                       ],
@@ -513,6 +550,27 @@ class _HeroCard extends StatelessWidget {
                     ),
                   ],
                 ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Icon(
+                      Icons.ios_share,
+                      size: 14,
+                      color: Colors.white.withValues(alpha: 0.7),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        '微信 / QQ 里点「分享」→「三色打印」也可加入',
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.7),
+                          fontSize: 12,
+                          height: 1.4,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ],
             ),
           ),
@@ -531,10 +589,15 @@ class _HeroCard extends StatelessWidget {
 }
 
 class _Blob extends StatelessWidget {
-  const _Blob({required this.size, required this.opacity});
+  const _Blob({
+    required this.size,
+    required this.opacity,
+    this.tint = Colors.white,
+  });
 
   final double size;
   final double opacity;
+  final Color tint;
 
   @override
   Widget build(BuildContext context) {
@@ -545,8 +608,8 @@ class _Blob extends StatelessWidget {
         shape: BoxShape.circle,
         gradient: RadialGradient(
           colors: [
-            Colors.white.withValues(alpha: opacity),
-            Colors.white.withValues(alpha: 0),
+            tint.withValues(alpha: opacity),
+            tint.withValues(alpha: 0),
           ],
           stops: const [0.25, 1],
         ),
@@ -555,40 +618,58 @@ class _Blob extends StatelessWidget {
   }
 }
 
-class _GlassChip extends StatelessWidget {
-  const _GlassChip({required this.icon, required this.label});
+/// 标题栏右侧的网络状态胶囊：一眼看到连没连上，点一下重新读。
+class _NetworkPill extends StatelessWidget {
+  const _NetworkPill({
+    required this.connected,
+    required this.label,
+    required this.onTap,
+  });
 
-  final IconData icon;
+  final bool connected;
   final String label;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.18),
+    final theme = Theme.of(context);
+    final fg = connected
+        ? theme.colorScheme.primary
+        : theme.colorScheme.onSecondaryContainer;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 14, color: Colors.white),
-          const SizedBox(width: 5),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 150),
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-              ),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(10, 6, 12, 6),
+          decoration: BoxDecoration(
+            color: connected
+                ? theme.colorScheme.primary.withValues(alpha: 0.12)
+                : theme.colorScheme.secondaryContainer,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: connected
+                  ? theme.colorScheme.primary.withValues(alpha: 0.20)
+                  : theme.colorScheme.secondary.withValues(alpha: 0.28),
             ),
           ),
-        ],
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(connected ? Icons.wifi : Icons.wifi_off, size: 14, color: fg),
+              const SizedBox(width: 5),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: fg,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -668,9 +749,10 @@ class _DocumentSwitcher extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return SizedBox(
-      height: 34,
+      height: 42,
       child: ListView(
         scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(vertical: 2),
         children: [
           for (final item in state.documents)
             Padding(
@@ -970,23 +1052,16 @@ class _ActionBar extends StatelessWidget {
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(16),
-                    gradient: onPrint == null
+                    color: onPrint == null
                         ? null
-                        : const LinearGradient(
-                            begin: Alignment.centerLeft,
-                            end: Alignment.centerRight,
-                            colors: [
-                              WifiPrintApp.brand,
-                              WifiPrintApp.brandAlt,
-                            ],
-                          ),
+                        : WifiPrintApp.brand,
                     boxShadow: onPrint == null
                         ? null
                         : [
                             BoxShadow(
-                              color: WifiPrintApp.brand.withValues(alpha: 0.32),
-                              blurRadius: 18,
-                              offset: const Offset(0, 6),
+                              color: WifiPrintApp.brand.withValues(alpha: 0.24),
+                              blurRadius: 16,
+                              offset: const Offset(0, 5),
                             ),
                           ],
                   ),
