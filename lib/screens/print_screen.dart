@@ -31,6 +31,9 @@ class _PrintScreenState extends State<PrintScreen> {
   int? _pageCount;
   bool _counting = false;
 
+  /// 「打印范围」只对当前文件有意义，换文件时自动回到全部页面。
+  String? _rangeDocId;
+
   @override
   void initState() {
     super.initState();
@@ -56,6 +59,15 @@ class _PrintScreenState extends State<PrintScreen> {
         });
       }
       return;
+    }
+
+    // 换文件时清掉上一个文件留下的页码范围。
+    if (_rangeDocId != document.id) {
+      _rangeDocId = document.id;
+      if (state.settings.hasPageRange) {
+        await state.updateSettings(state.settings.copyWith(pageRange: ''));
+        return;
+      }
     }
 
     final settings = state.settings;
@@ -212,38 +224,7 @@ class _PrintScreenState extends State<PrintScreen> {
   }
 
   void _openSettingsSheet() {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (context) {
-        return DraggableScrollableSheet(
-          expand: false,
-          initialChildSize: 0.88,
-          minChildSize: 0.5,
-          maxChildSize: 0.96,
-          builder: (context, controller) {
-            return ListView(
-              controller: controller,
-              padding: EdgeInsets.fromLTRB(
-                20,
-                0,
-                20,
-                28 + MediaQuery.viewInsetsOf(context).bottom,
-              ),
-              children: [
-                Text(
-                  '打印设置',
-                  style: Theme.of(context).textTheme.headlineSmall,
-                ),
-                const SizedBox(height: 20),
-                const PrintSettingsPanel(),
-              ],
-            );
-          },
-        );
-      },
-    );
+    showPrintSettingsSheet(context, totalPages: _pageCount);
   }
 
   @override
@@ -775,10 +756,11 @@ class _StatusSection extends StatelessWidget {
     }
 
     final settings = state.settings;
-    final summary = [
+    final summary = <String>[
       settings.paperLabel,
       settings.colorLabel,
       '${settings.copies} 份',
+      if (settings.hasPageRange) settings.pageRangeLabel,
     ].join('  ·  ');
 
     return Container(

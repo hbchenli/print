@@ -141,7 +141,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                   ],
                 ),
-                const PrintSettingsPanel(),
+                const PrintSettingsPanel(showPageRange: false),
               ],
             ),
           ),

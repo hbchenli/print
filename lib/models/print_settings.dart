@@ -1,5 +1,6 @@
 import 'package:pdf/pdf.dart';
 
+import 'page_range.dart';
 import 'paper_size.dart';
 
 export 'paper_size.dart';
@@ -33,6 +34,7 @@ class PrintSettings {
     this.colorMode = ColorMode.color,
     this.duplex = DuplexMode.simplex,
     this.quality = PrintQuality.normal,
+    this.pageRange = '',
   });
 
   PaperSize paperSize;
@@ -49,7 +51,17 @@ class PrintSettings {
   DuplexMode duplex;
   PrintQuality quality;
 
+  /// 打印范围输入，例如 `1-5`、`1,3,7`、`奇数页`；空表示全部页面。
+  String pageRange;
+
   bool get isLandscape => orientation == PageOrientation.landscape;
+
+  bool get hasPageRange => pageRange.trim().isNotEmpty;
+
+  String get pageRangeLabel {
+    if (!hasPageRange) return '全部页面';
+    return PageRange.parse(pageRange).label;
+  }
 
   PdfPageFormat get pageFormat => paperSize.format(
         landscape: isLandscape,
@@ -101,6 +113,7 @@ class PrintSettings {
     ColorMode? colorMode,
     DuplexMode? duplex,
     PrintQuality? quality,
+    String? pageRange,
   }) {
     return PrintSettings(
       paperSize: paperSize ?? this.paperSize,
@@ -116,6 +129,7 @@ class PrintSettings {
       colorMode: colorMode ?? this.colorMode,
       duplex: duplex ?? this.duplex,
       quality: quality ?? this.quality,
+      pageRange: pageRange ?? this.pageRange,
     );
   }
 
@@ -133,6 +147,7 @@ class PrintSettings {
         'colorMode': colorMode.name,
         'duplex': duplex.name,
         'quality': quality.name,
+        'pageRange': pageRange,
       };
 
   factory PrintSettings.fromJson(Map<String, dynamic> json) {
@@ -164,6 +179,7 @@ class PrintSettings {
       duplex: enumValue(DuplexMode.values, json['duplex'], DuplexMode.simplex),
       quality:
           enumValue(PrintQuality.values, json['quality'], PrintQuality.normal),
+      pageRange: json['pageRange'] as String? ?? '',
     );
   }
 }

@@ -108,6 +108,7 @@ class EpsonRawPrinter {
     required PrinterDevice printer,
     required Uint8List pdf,
     required PrintSettings settings,
+    List<int>? pages,
     void Function(int page, int total)? onProgress,
   }) async {
     if (!supports(printer)) {
@@ -139,9 +140,11 @@ class EpsonRawPrinter {
       final copies = settings.copies.clamp(1, 99);
       var sent = 0;
       for (var copy = 0; copy < copies; copy++) {
-        final pages = StreamIterator(Printing.raster(pdf, dpi: dpi));
+        final raster = StreamIterator(
+          Printing.raster(pdf, pages: pages, dpi: dpi),
+        );
         try {
-          if (!await pages.moveNext()) {
+          if (!await raster.moveNext()) {
             throw const EpsonRawException('PDF 没有可打印的页面');
           }
           // 每份都重新走一遍作业头，避免打印机把连续两份当成一页。
@@ -154,7 +157,7 @@ class EpsonRawPrinter {
           // 多份时重新栅格化，而不是缓存所有页（A4 每页约 50 MB）。
           var hasNext = true;
           while (hasNext) {
-            final page = pages.current;
+            final page = raster.current;
             debugPrint(
               '[RAW] 第 ${sent + 1} 页栅格化: ${page.width}×${page.height}',
             );
@@ -168,7 +171,7 @@ class EpsonRawPrinter {
             dump.add(pageData);
             await _write(socket, pageData);
             // endp 的 0 表示最后一页，不能给多页作业的每一页都发送 0。
-            hasNext = await pages.moveNext();
+            hasNext = await raster.moveNext();
             final endPage = _endPage(hasNext ? 1 : 0);
             dump.add(endPage);
             await _write(socket, endPage);
@@ -181,7 +184,7 @@ class EpsonRawPrinter {
           dump.add(_jobFooter);
           await _write(socket, _jobFooter);
         } finally {
-          await pages.cancel();
+          await raster.cancel();
         }
       }
 

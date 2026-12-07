@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../models/page_range.dart';
 import '../models/print_settings.dart';
 import '../state/app_state.dart';
 
@@ -20,7 +21,17 @@ enum _MarginPreset {
 /// 纸张、方向、边距、缩放会直接参与 PDF 生成；
 /// 份数、颜色、双面、质量会作为提示传给系统打印对话框。
 class PrintSettingsPanel extends StatelessWidget {
-  const PrintSettingsPanel({super.key});
+  const PrintSettingsPanel({
+    super.key,
+    this.totalPages,
+    this.showPageRange = true,
+  });
+
+  /// 当前文件的总页数，用于校验页码；未知时传 null。
+  final int? totalPages;
+
+  /// 「打印范围」跟具体文件有关，设置页的默认值里不出现。
+  final bool showPageRange;
 
   @override
   Widget build(BuildContext context) {
@@ -156,6 +167,16 @@ class PrintSettingsPanel extends StatelessWidget {
             onChanged: (value) => update(settings.copyWith(colorMode: value)),
           ),
         ),
+        if (showPageRange)
+          _FieldGroup(
+            label: '打印范围',
+            child: _PageRangeField(
+              value: settings.pageRange,
+              totalPages: totalPages,
+              onChanged: (value) =>
+                  update(settings.copyWith(pageRange: value)),
+            ),
+          ),
         _FieldGroup(
           label: '份数',
           child: Align(
@@ -248,6 +269,198 @@ class PrintSettingsPanel extends StatelessWidget {
     if (value <= 0) return _MarginPreset.none;
     if (value >= 20) return _MarginPreset.wide;
     return _MarginPreset.normal;
+  }
+}
+
+/// 打印范围：默认全部页面；选「指定页码」后可以写 `1-5`、`1,3,7`、
+/// `3-`（到最后一页）或直接点「奇数页 / 偶数页」。
+class _PageRangeField extends StatefulWidget {
+  const _PageRangeField({
+    required this.value,
+    required this.totalPages,
+    required this.onChanged,
+  });
+
+  final String value;
+  final int? totalPages;
+  final ValueChanged<String> onChanged;
+
+  @override
+  State<_PageRangeField> createState() => _PageRangeFieldState();
+}
+
+class _PageRangeFieldState extends State<_PageRangeField> {
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.value,
+  );
+  final FocusNode _focus = FocusNode();
+
+  @override
+  void didUpdateWidget(covariant _PageRangeField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // 外部改了值（例如恢复默认、点奇偶页）时同步输入框，但不打断输入。
+    if (widget.value != oldWidget.value &&
+        !_focus.hasFocus &&
+        _controller.text != widget.value) {
+      _controller.text = widget.value;
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  bool get _custom => widget.value.trim().isNotEmpty;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final range = PageRange.parse(widget.value, total: widget.totalPages);
+    final pages = range.pages;
+    final error = range.error;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _Segmented<bool>(
+          value: _custom,
+          segments: const [
+            ButtonSegment(value: false, label: Text('全部页面')),
+            ButtonSegment(value: true, label: Text('指定页码')),
+          ],
+          onChanged: (custom) {
+            if (!custom) {
+              _controller.text = '';
+              widget.onChanged('');
+              return;
+            }
+            if (_custom) return;
+            // 预先填好完整范围，用户改数字就行，不用记格式。
+            final total = widget.totalPages;
+            final preset = total == null || total <= 1 ? '1' : '1-$total';
+            _controller.text = preset;
+            widget.onChanged(preset);
+          },
+        ),
+        if (_custom) ...[
+          const SizedBox(height: 10),
+          TextField(
+            controller: _controller,
+            focusNode: _focus,
+            keyboardType: TextInputType.text,
+            textInputAction: TextInputAction.done,
+            style: theme.textTheme.bodyLarge,
+            decoration: InputDecoration(
+              hintText: '例如 1-5、1,3,7 或 奇数页',
+              errorText: error,
+              helperText: widget.totalPages == null
+                  ? '3- 表示第 3 页到最后一页'
+                  : '这份文件共 ${widget.totalPages} 页',
+              isDense: true,
+              filled: true,
+              fillColor: theme.colorScheme.surfaceContainer,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 14,
+              ),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: BorderSide.none,
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: BorderSide.none,
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: BorderSide(
+                  color: theme.colorScheme.primary,
+                  width: 1.5,
+                ),
+              ),
+            ),
+            onChanged: widget.onChanged,
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _QuickChip(
+                label: '奇数页',
+                active: widget.value.trim() == '奇数页',
+                onTap: () {
+                  _controller.text = '奇数页';
+                  widget.onChanged('奇数页');
+                },
+              ),
+              _QuickChip(
+                label: '偶数页',
+                active: widget.value.trim() == '偶数页',
+                onTap: () {
+                  _controller.text = '偶数页';
+                  widget.onChanged('偶数页');
+                },
+              ),
+              if (pages != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    '将打印 ${pages.length} 页',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.primary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// 小的快捷选项胶囊。
+class _QuickChip extends StatelessWidget {
+  const _QuickChip({
+    required this.label,
+    required this.active,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return InkWell(
+      borderRadius: BorderRadius.circular(999),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+          color: active
+              ? theme.colorScheme.primary.withValues(alpha: 0.12)
+              : theme.colorScheme.surfaceContainer,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Text(
+          label,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: active
+                ? theme.colorScheme.primary
+                : theme.colorScheme.onSurfaceVariant,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -418,4 +631,43 @@ class _NumberFieldState extends State<_NumberField> {
       },
     );
   }
+}
+
+/// 弹出打印设置面板；首页和预览页共用，两处改的是同一份设置。
+Future<void> showPrintSettingsSheet(
+  BuildContext context, {
+  int? totalPages,
+}) {
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (context) {
+      return DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.88,
+        minChildSize: 0.5,
+        maxChildSize: 0.96,
+        builder: (context, controller) {
+          return ListView(
+            controller: controller,
+            padding: EdgeInsets.fromLTRB(
+              20,
+              0,
+              20,
+              28 + MediaQuery.viewInsetsOf(context).bottom,
+            ),
+            children: [
+              Text(
+                '打印设置',
+                style: Theme.of(context).textTheme.headlineSmall,
+              ),
+              const SizedBox(height: 20),
+              PrintSettingsPanel(totalPages: totalPages),
+            ],
+          );
+        },
+      );
+    },
+  );
 }

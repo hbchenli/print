@@ -4,10 +4,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:printing/printing.dart';
 import 'package:provider/provider.dart';
 
+import '../models/page_range.dart';
 import '../models/print_document.dart';
 import '../services/print_service.dart';
 import '../state/app_state.dart';
+import '../utils/pdf_page_count.dart';
 import '../widgets/common.dart';
+import '../widgets/print_settings_panel.dart';
 
 /// PDF 预览：把生成的 PDF 逐页栅格化后展示。
 class PrintPreviewScreen extends StatefulWidget {
@@ -25,6 +28,7 @@ class _PrintPreviewScreenState extends State<PrintPreviewScreen> {
 
   Uint8List? _bytes;
   List<Uint8List> _pages = const [];
+  int? _totalPages;
   String? _error;
   bool _loading = true;
   bool _printing = false;
@@ -56,8 +60,17 @@ class _PrintPreviewScreenState extends State<PrintPreviewScreen> {
       final bytes = await _printService.buildPdf(widget.document, settings);
       final canRaster = cachedCanRaster ?? await _canRaster();
       final pages = <Uint8List>[];
+      final total = PdfPageCount.fromBytes(bytes);
       if (canRaster) {
-        await for (final raster in Printing.raster(bytes, dpi: 110)) {
+        // 只预览真正会打印的页，和「打印范围」保持一致。
+        final range = settings.hasPageRange
+            ? PageRange.parse(settings.pageRange, total: total)
+            : null;
+        await for (final raster in Printing.raster(
+          bytes,
+          pages: range?.pages?.map((page) => page - 1).toList(),
+          dpi: 110,
+        )) {
           pages.add(await raster.toPng());
         }
       }
@@ -65,6 +78,7 @@ class _PrintPreviewScreenState extends State<PrintPreviewScreen> {
       setState(() {
         _bytes = bytes;
         _pages = pages;
+        _totalPages = total ?? pages.length;
         _loading = false;
       });
     } catch (error) {
@@ -85,6 +99,14 @@ class _PrintPreviewScreenState extends State<PrintPreviewScreen> {
     } catch (_) {
       return false;
     }
+  }
+
+  /// 预览页里直接改设置，不必返回首页。
+  Future<void> _openSettings() async {
+    await showPrintSettingsSheet(context, totalPages: _totalPages);
+    if (!mounted) return;
+    // 范围、纸张等可能已经变了，重新生成预览。
+    await _build();
   }
 
   Future<void> _print() async {
@@ -144,6 +166,11 @@ class _PrintPreviewScreenState extends State<PrintPreviewScreen> {
         ),
         actions: [
           IconButton(
+            tooltip: '打印设置',
+            onPressed: _loading ? null : _openSettings,
+            icon: const Icon(Icons.tune_rounded, size: 21),
+          ),
+          IconButton(
             tooltip: '分享 PDF',
             onPressed: _loading ? null : _share,
             icon: const Icon(Icons.ios_share, size: 21),
@@ -168,15 +195,43 @@ class _PrintPreviewScreenState extends State<PrintPreviewScreen> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  children: [
-                    Tag(label: settings.paperLabel),
-                    Tag(label: settings.orientationLabel),
-                    Tag(label: settings.colorLabel),
-                    Tag(label: '${settings.copies} 份'),
-                  ],
+                InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: _loading ? null : _openSettings,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Tag(label: settings.paperLabel),
+                        Tag(label: settings.orientationLabel),
+                        Tag(label: settings.colorLabel),
+                        Tag(label: '${settings.copies} 份'),
+                        if (settings.hasPageRange)
+                          Tag(label: settings.pageRangeLabel),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.tune_rounded,
+                              size: 14,
+                              color: theme.colorScheme.primary,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              '修改',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: theme.colorScheme.primary,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ],
             ),

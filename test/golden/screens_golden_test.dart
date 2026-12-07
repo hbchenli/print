@@ -277,4 +277,16 @@ void main() {
       matchesGoldenFile('goldens/05_settings_panel.png'),
     );
   });
+
+  testWidgets('打印设置面板（指定页码）', (tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.text('打印设置'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('指定页码'));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/10_settings_page_range.png'),
+    );
+  });
 }

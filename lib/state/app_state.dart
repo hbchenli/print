@@ -12,6 +12,8 @@ import '../services/network_service.dart';
 import '../services/print_service.dart';
 import '../services/printer_discovery_service.dart';
 import '../services/settings_store.dart';
+import '../models/page_range.dart';
+import '../utils/pdf_page_count.dart';
 
 /// 全局状态：打印机、文档、打印参数、Wi-Fi 信息。
 class AppState extends ChangeNotifier {
@@ -318,17 +320,44 @@ class AppState extends ChangeNotifier {
     return sendRawPdf(pdf, onProgress: onProgress);
   }
 
+  /// 把「打印范围」换算成 0 基页码，并按实际页数校正。
+  ///
+  /// 返回 null 表示打印全部页面。范围完全落在文件之外时直接报错，
+  /// 避免发出一份空作业让用户以为打印机坏了。
+  List<int>? _selectedPages(Uint8List pdf) {
+    if (!_settings.hasPageRange) return null;
+    final total = PdfPageCount.fromBytes(pdf);
+    final range = PageRange.parse(_settings.pageRange, total: total);
+    if (!range.isValid) {
+      throw EpsonRawException(range.error!);
+    }
+    final pages = range.pages;
+    if (pages == null) {
+      // 「奇数页」「3-」这类写法必须知道总页数，否则宁可不打。
+      throw const EpsonRawException('读不出这份文件的页数，请改为「全部页面」');
+    }
+    if (pages.isEmpty) {
+      throw EpsonRawException(
+        total == null ? '没有符合条件的页面' : '没有符合条件的页面（共 $total 页）',
+      );
+    }
+    return pages.map((page) => page - 1).toList();
+  }
+
   /// 打印测试页（RAW 直连）。
   Future<PrinterDevice> printTestRaw({
     void Function(int page, int total)? onProgress,
   }) async {
     final pdf = await PrintService().buildTestPdf(_settings);
-    return sendRawPdf(pdf, onProgress: onProgress);
+    // 测试页永远只打这一整页，不受「打印范围」影响。
+    return sendRawPdf(pdf, usePageRange: false, onProgress: onProgress);
   }
 
   /// 把已生成的 PDF 通过 ESC/P-R 直接发给打印机。
   Future<PrinterDevice> sendRawPdf(
     Uint8List pdf, {
+    List<int>? pages,
+    bool usePageRange = true,
     void Function(int page, int total)? onProgress,
   }) async {
     final printer = rawPrinter;
@@ -343,6 +372,8 @@ class AppState extends ChangeNotifier {
       printer: printer,
       pdf: pdf,
       settings: _settings,
+      // 没显式指定时按界面上的「打印范围」筛选页面。
+      pages: pages ?? (usePageRange ? _selectedPages(pdf) : null),
       onProgress: onProgress,
     );
     return printer;
