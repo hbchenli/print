@@ -1,0 +1,189 @@
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:wifi_print/app.dart';
+import 'package:wifi_print/models/print_document.dart';
+import 'package:wifi_print/state/app_state.dart';
+
+/// 从 Flutter SDK 缓存里找到 Material Icons 字体。
+String? _materialIconsPath() {
+  final flutterRoot = Platform.environment['FLUTTER_ROOT'];
+  final home = Platform.environment['HOME'];
+  const suffix =
+      '/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf';
+  final candidates = <String>[
+    if (flutterRoot != null) '$flutterRoot$suffix',
+    if (home != null) '$home/flutter$suffix',
+  ];
+  for (final path in candidates) {
+    if (File(path).existsSync()) return path;
+  }
+  return null;
+}
+
+/// 生成各页面截图，用于人工检查布局。
+///
+/// 运行：flutter test test/golden/screens_golden_test.dart --update-goldens
+void main() {
+  setUpAll(() async {
+    final data = File('assets/fonts/NotoSansSC-Regular.ttf').readAsBytesSync();
+    final bytes = ByteData.view(
+      Uint8List.fromList(data).buffer,
+    );
+    for (final family in ['Roboto', 'packages/material_ui/Roboto']) {
+      final loader = FontLoader(family)
+        ..addFont(Future<ByteData>.value(bytes));
+      await loader.load();
+    }
+
+    final iconPath = _materialIconsPath();
+    if (iconPath != null) {
+      final iconData = File(iconPath).readAsBytesSync();
+      final iconLoader = FontLoader('MaterialIcons')
+        ..addFont(
+          Future<ByteData>.value(
+            ByteData.view(Uint8List.fromList(iconData).buffer),
+          ),
+        );
+      await iconLoader.load();
+    }
+  });
+
+
+  Future<AppState> pumpApp(WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390 * 2, 844 * 2);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+
+    final state = AppState();
+    await tester.runAsync(state.initialize);
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AppState>.value(
+        value: state,
+        child: const WifiPrintApp(),
+      ),
+    );
+    await tester.pump();
+    return state;
+  }
+
+  testWidgets('首页', (tester) async {
+    await pumpApp(tester);
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/01_home.png'),
+    );
+  });
+
+  testWidgets('打印机', (tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.text('打印机').last);
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/02_printers.png'),
+    );
+  });
+
+  testWidgets('文件（空）', (tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.text('文件').last);
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/03_documents_empty.png'),
+    );
+  });
+
+  testWidgets('文件（列表）', (tester) async {
+    final dir = Directory.systemTemp.createTempSync('wifi_print_golden');
+    addTearDown(() => dir.deleteSync(recursive: true));
+
+    File('${dir.path}/report.docx').writeAsBytesSync([0]);
+    File('${dir.path}/sales.xlsx').writeAsBytesSync([0]);
+    File('${dir.path}/legacy.doc').writeAsBytesSync([0]);
+
+    final state = await pumpApp(tester);
+    await tester.runAsync(
+      () => state.addDocuments([
+        PrintDocument(
+          id: '${dir.path}/report.docx',
+          name: 'report.docx',
+          path: '${dir.path}/report.docx',
+          kind: DocumentKind.word,
+          sizeBytes: 1258291,
+        ),
+        PrintDocument(
+          id: '${dir.path}/sales.xlsx',
+          name: 'sales.xlsx',
+          path: '${dir.path}/sales.xlsx',
+          kind: DocumentKind.excel,
+          sizeBytes: 48213,
+        ),
+        PrintDocument(
+          id: '${dir.path}/legacy.doc',
+          name: 'legacy.doc',
+          path: '${dir.path}/legacy.doc',
+          kind: DocumentKind.other,
+          sizeBytes: 220200,
+        ),
+      ]),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('文件').last);
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/06_documents_list.png'),
+    );
+  });
+
+  testWidgets('文件（Word 筛选）', (tester) async {
+    final state = await pumpApp(tester);
+    await tester.runAsync(
+      () => state.addDocuments([
+        PrintDocument(
+          id: '/tmp/report.docx',
+          name: 'report.docx',
+          path: '/tmp/report.docx',
+          kind: DocumentKind.word,
+          sizeBytes: 1258291,
+        ),
+      ]),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('文件').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilterChip, 'Word'));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/07_documents_word_filter.png'),
+    );
+  });
+
+  testWidgets('设置', (tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.text('设置').last);
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/04_settings.png'),
+    );
+  });
+
+  testWidgets('打印设置面板', (tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.text('调整'));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/05_settings_panel.png'),
+    );
+  });
+}
