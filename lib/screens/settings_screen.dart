@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:printing/printing.dart';
 import 'package:provider/provider.dart';
 
 import '../services/print_service.dart';
@@ -73,7 +72,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final state = context.watch<AppState>();
     final theme = Theme.of(context);
     final wifi = state.wifi;
-    final info = state.capabilities;
 
     return AppBackdrop(
       accent: const Color(0xFF19B36B),
@@ -116,17 +114,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 const SizedBox(height: 4),
                 InfoRow(label: '网络', value: wifi.displayName),
-                if (wifi.connected) ...[
-                  InfoRow(label: 'IP 地址', value: wifi.ip ?? '无', monospace: true),
-                  InfoRow(label: '网关', value: wifi.gateway ?? '无', monospace: true),
-                ],
-                const SizedBox(height: 6),
-                Text(
-                  '打印机与手机需处于同一局域网。若扫描不到设备，请检查路由器是否开启 AP 隔离或组播限制。',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
+                if (wifi.connected && wifi.ip != null)
+                  InfoRow(label: 'IP 地址', value: wifi.ip!, monospace: true),
               ],
             ),
           ),
@@ -170,67 +159,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                InfoRow(
-                  label: '可打印',
-                  value: info == null ? '读取中…' : (info.canPrint ? '是' : '否'),
-                ),
-                InfoRow(
-                  label: '直连打印',
-                  value: info == null
-                      ? '读取中…'
-                      : (info.directPrint ? '支持' : '不支持'),
-                ),
-                InfoRow(
-                  label: '打印机列表',
-                  value: info == null
-                      ? '读取中…'
-                      : (info.canListPrinters ? '支持' : '不支持'),
-                ),
-                InfoRow(
-                  label: '当前打印机',
-                  value: state.systemPrinter?.name ?? '未设置',
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () async {
-                          if (!state.canListPrinters) {
-                            showAppSnackBar(
-                              context,
-                              '当前平台不支持列出打印机，请在打印时从系统对话框中直接选择。',
-                            );
-                            return;
-                          }
-                          final printer = await Printing.pickPrinter(
-                            context: context,
-                          );
-                          if (printer != null) {
-                            await state.setSystemPrinter(printer);
-                          }
-                        },
-                        icon: const Icon(Icons.add_link, size: 18),
-                        label: const Text('选择'),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: FilledButton.tonalIcon(
-                        onPressed: _printingTest ? null : _printTestPage,
-                        icon: _printingTest
-                            ? const SizedBox(
-                                width: 15,
-                                height: 15,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : const Icon(Icons.receipt_long, size: 18),
-                        label: const Text('打印测试页'),
-                      ),
-                    ),
-                  ],
+                FilledButton.tonalIcon(
+                  onPressed: _printingTest ? null : _printTestPage,
+                  icon: _printingTest
+                      ? const SizedBox(
+                          width: 15,
+                          height: 15,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.receipt_long, size: 18),
+                  label: const Text('打印测试页'),
                 ),
               ],
             ),
@@ -249,17 +187,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                InfoRow(label: '应用', value: '随身打印'),
+                InfoRow(label: '应用', value: '三色打印'),
                 InfoRow(label: '版本', value: '1.0.0'),
-                InfoRow(label: '协议', value: 'AirPrint / IPP / ESC/P-R'),
-                const SizedBox(height: 6),
-                Text(
-                  'iOS 使用 AirPrint，Android 使用系统打印框架；'
-                  '不支持的打印机可通过 RAW 9100 直连。',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
+                InfoRow(label: '版权', value: '武汉三色智能科技有限公司'),
               ],
             ),
           ),

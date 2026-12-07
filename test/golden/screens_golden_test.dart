@@ -9,6 +9,33 @@ import 'package:wifi_print/app.dart';
 import 'package:wifi_print/models/print_document.dart';
 import 'package:wifi_print/state/app_state.dart';
 
+/// 最小可解析的 3 页 PDF，用于截图里验证页数展示。
+List<int> _threePagePdf() {
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Count 3 /Kids [3 0 R 4 0 R 5 0 R] >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] >>',
+  ];
+  final buffer = StringBuffer('%PDF-1.4\n');
+  final offsets = <int>[];
+  for (var i = 0; i < objects.length; i++) {
+    offsets.add(buffer.length);
+    buffer.write('${i + 1} 0 obj\n${objects[i]}\nendobj\n');
+  }
+  final xref = buffer.length;
+  buffer.write('xref\n0 ${objects.length + 1}\n0000000000 65535 f \n');
+  for (final offset in offsets) {
+    buffer.write('${offset.toString().padLeft(10, '0')} 00000 n \n');
+  }
+  buffer.write(
+    'trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\n'
+    'startxref\n$xref\n%%EOF\n',
+  );
+  return buffer.toString().codeUnits;
+}
+
 /// 从 Flutter SDK 缓存里找到 Material Icons 字体。
 String? _materialIconsPath() {
   final flutterRoot = Platform.environment['FLUTTER_ROOT'];
@@ -84,7 +111,10 @@ void main() {
     final dir = Directory.systemTemp.createTempSync('wifi_print_golden');
     addTearDown(() => dir.deleteSync(recursive: true));
 
-    File('${dir.path}/invoice.pdf').writeAsBytesSync([0]);
+    // 真实的 3 页 PDF，让首页能显示「共 3 页」。
+    File('${dir.path}/invoice.pdf').writeAsBytesSync(
+      _threePagePdf(),
+    );
     File('${dir.path}/scan.jpg').writeAsBytesSync([0]);
 
     final state = await pumpApp(tester);
@@ -105,6 +135,11 @@ void main() {
           sizeBytes: 1820312,
         ),
       ]),
+    );
+    await tester.pumpAndSettle();
+    // 页数是异步生成的，fake async 下需要 runAsync 才会真正跑完。
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 300)),
     );
     await tester.pumpAndSettle();
     await expectLater(

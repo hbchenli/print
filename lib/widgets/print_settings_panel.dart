@@ -232,12 +232,6 @@ class PrintSettingsPanel extends StatelessWidget {
             onChanged: (value) => update(settings.copyWith(quality: value)),
           ),
         ),
-        Text(
-          '份数、颜色、双面等选项最终以系统打印对话框中的设置为准。',
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
-        ),
       ],
     );
   }

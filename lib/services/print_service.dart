@@ -477,7 +477,7 @@ class PrintService {
             pw.Text('方向：${settings.orientationLabel}'),
             pw.Text('颜色：${settings.colorLabel}'),
             pw.SizedBox(height: 16),
-            pw.Text('由「随身打印」生成'),
+            pw.Text('由「三色打印」生成'),
           ],
         ),
       ),

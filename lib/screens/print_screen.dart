@@ -1,10 +1,14 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../app.dart';
 import '../models/print_document.dart';
+import '../models/print_settings.dart';
 import '../services/print_service.dart';
 import '../state/app_state.dart';
+import '../utils/pdf_page_count.dart';
 import '../widgets/common.dart';
 import '../widgets/print_settings_panel.dart';
 import 'print_preview_screen.dart';
@@ -21,6 +25,83 @@ class PrintScreen extends StatefulWidget {
 
 class _PrintScreenState extends State<PrintScreen> {
   bool _busy = false;
+
+  /// 当前文件的总页数；null 表示还没算出来或无法解析。
+  String? _pageKey;
+  int? _pageCount;
+  bool _counting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _refreshPageCount());
+  }
+
+  /// 按「文件 + 纸张 + 方向」缓存页数，改设置后需要重算。
+  String _keyFor(PrintDocument document, PrintSettings settings) =>
+      '${document.id}|${document.path}|${settings.paperSize.name}'
+      '|${settings.orientation.name}|${settings.marginTopMm}'
+      '|${settings.marginBottomMm}|${settings.scaleMode.name}'
+      '|${settings.colorMode.name}';
+
+  Future<void> _refreshPageCount() async {
+    if (_counting) return;
+    final state = context.read<AppState>();
+    final document = state.activeDocument;
+    if (document == null) {
+      if (_pageCount != null || _pageKey != null) {
+        setState(() {
+          _pageKey = null;
+          _pageCount = null;
+        });
+      }
+      return;
+    }
+
+    final settings = state.settings;
+    final key = _keyFor(document, settings);
+    if (key == _pageKey) return;
+
+    // PDF 直接读文件头，图片固定一页：都不用生成，切换时立刻显示。
+    if (document.kind == DocumentKind.pdf) {
+      int? count;
+      try {
+        final bytes = File(document.path).readAsBytesSync();
+        count = PdfPageCount.fromBytes(bytes);
+      } catch (_) {
+        count = null;
+      }
+      if (!mounted) return;
+      setState(() {
+        _pageKey = key;
+        _pageCount = count;
+      });
+      return;
+    }
+    if (document.kind == DocumentKind.image) {
+      setState(() {
+        _pageKey = key;
+        _pageCount = 1;
+      });
+      return;
+    }
+
+    // Word / Excel / 文本需要先生成 PDF 才知道页数。
+    _counting = true;
+    int? count;
+    try {
+      final bytes = await PrintService().buildPdf(document, settings);
+      count = PdfPageCount.fromBytes(bytes);
+    } catch (_) {
+      count = null;
+    }
+    _counting = false;
+    if (!mounted) return;
+    setState(() {
+      _pageKey = key;
+      _pageCount = count;
+    });
+  }
 
   Future<void> _pickFiles() async {
     final state = context.read<AppState>();
@@ -170,11 +251,14 @@ class _PrintScreenState extends State<PrintScreen> {
     final state = context.watch<AppState>();
     final document = state.activeDocument;
 
+    // 文件和打印设置变化时重算页数（内部有缓存，不会重复生成 PDF）。
+    WidgetsBinding.instance.addPostFrameCallback((_) => _refreshPageCount());
+
     return AppBackdrop(
       child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: AppBar(
-          title: const Text('随身打印'),
+          title: const Text('三色打印'),
           actions: [
             IconButton(
               tooltip: '刷新网络信息',
@@ -196,6 +280,7 @@ class _PrintScreenState extends State<PrintScreen> {
                       _HeroCard(
                         state: state,
                         document: document,
+                        pageCount: document == null ? null : _pageCount,
                         onPickFiles: _pickFiles,
                         onPickImages: _pickImages,
                       ),
@@ -208,17 +293,11 @@ class _PrintScreenState extends State<PrintScreen> {
                         ),
                       ],
                       const SizedBox(height: 18),
-                      _SectionLabel(label: '打印目标'),
-                      const SizedBox(height: 8),
                       _StatusSection(
                         state: state,
                         onOpenPrinters: widget.onOpenPrinters,
                         onEditSettings: _openSettingsSheet,
                       ),
-                      if (state.rawPrinter != null) ...[
-                        const SizedBox(height: 10),
-                        _RawNotice(name: state.rawPrinter!.name),
-                      ],
                       if (state.canDirectPrint &&
                           state.systemPrinter != null) ...[
                         const SizedBox(height: 10),
@@ -252,12 +331,14 @@ class _HeroCard extends StatelessWidget {
   const _HeroCard({
     required this.state,
     required this.document,
+    required this.pageCount,
     required this.onPickFiles,
     required this.onPickImages,
   });
 
   final AppState state;
   final PrintDocument? document;
+  final int? pageCount;
   final VoidCallback onPickFiles;
   final void Function({bool fromCamera}) onPickImages;
 
@@ -301,21 +382,14 @@ class _HeroCard extends StatelessWidget {
                   children: [
                     _GlassChip(
                       icon: connected ? Icons.wifi : Icons.wifi_off,
-                      label: connected
-                          ? (state.wifi.ip ?? state.wifi.displayName)
-                          : '未连接 Wi-Fi',
-                    ),
-                    const Spacer(),
-                    _GlassChip(
-                      icon: Icons.layers_outlined,
-                      label: '${state.documents.length} 个文件',
+                      label: connected ? '已连 Wi-Fi' : '未连 Wi-Fi',
                     ),
                   ],
                 ),
                 const SizedBox(height: 20),
                 if (current == null) ...[
                   const Text(
-                    '还没有选择文件',
+                    '选择要打印的文件',
                     style: TextStyle(
                       color: Colors.white,
                       fontSize: 25,
@@ -326,65 +400,106 @@ class _HeroCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'PDF · Word · Excel · 图片 · 纯文本',
+                    '支持 PDF、Word、Excel、图片和文字',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: Colors.white.withValues(alpha: 0.82),
                       fontWeight: FontWeight.w500,
                     ),
                   ),
                 ] else ...[
-                  Row(
-                    children: [
-                      Container(
-                        width: 44,
-                        height: 44,
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.2),
-                          borderRadius: BorderRadius.circular(13),
-                        ),
-                        child: Icon(
-                          _iconFor(current),
-                          color: Colors.white,
-                          size: 22,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              current.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 18,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: -0.3,
-                              ),
+                  // 当前文件是这一页最重要的信息：单独做成一块白色面板。
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(14, 14, 6, 14),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 46,
+                          height: 46,
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: [WifiPrintApp.brand, WifiPrintApp.brandAlt],
                             ),
-                            const SizedBox(height: 3),
-                            Text(
-                              '${current.kindLabel} · ${current.sizeLabel}',
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: Colors.white.withValues(alpha: 0.8),
-                                fontWeight: FontWeight.w500,
+                            borderRadius: BorderRadius.circular(13),
+                          ),
+                          child: Icon(
+                            _iconFor(current),
+                            color: Colors.white,
+                            size: 23,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                current.name,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Color(0xFF10141C),
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: -0.3,
+                                  height: 1.3,
+                                ),
                               ),
-                            ),
-                          ],
+                              const SizedBox(height: 6),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 4,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  if (pageCount != null)
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 3,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: WifiPrintApp.brand.withValues(
+                                          alpha: 0.12,
+                                        ),
+                                        borderRadius: BorderRadius.circular(999),
+                                      ),
+                                      child: Text(
+                                        '共 $pageCount 页',
+                                        style: const TextStyle(
+                                          color: WifiPrintApp.brand,
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                  Text(
+                                    current.kindLabel,
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: const Color(0xFF66707F),
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                      IconButton(
-                        tooltip: '移除',
-                        onPressed: () => state.removeDocument(current),
-                        icon: Icon(
-                          Icons.close_rounded,
-                          size: 20,
-                          color: Colors.white.withValues(alpha: 0.9),
+                        IconButton(
+                          tooltip: '移除',
+                          onPressed: () => state.removeDocument(current),
+                          icon: const Icon(
+                            Icons.close_rounded,
+                            size: 20,
+                            color: Color(0xFF8A93A6),
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ],
                 const SizedBox(height: 18),
@@ -616,27 +731,6 @@ class _DocumentSwitcher extends StatelessWidget {
   }
 }
 
-class _SectionLabel extends StatelessWidget {
-  const _SectionLabel({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(left: 4),
-      child: Text(
-        label,
-        style: theme.textTheme.labelMedium?.copyWith(
-          color: theme.colorScheme.onSurfaceVariant,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 0.6,
-        ),
-      ),
-    );
-  }
-}
 
 /// 打印机 + 打印设置，合并为一张分组列表。
 class _StatusSection extends StatelessWidget {
@@ -655,31 +749,36 @@ class _StatusSection extends StatelessWidget {
     final theme = Theme.of(context);
     final system = state.systemPrinter;
     final fallback = state.defaultPrinter;
+    // 没有系统打印机和默认打印机时，实际打印会走 RAW 直连，
+    // 这里必须显示那台机器，否则界面会误报「未选择」。
+    final raw = state.rawPrinter;
 
     final String printerTitle;
     final String printerSubtitle;
     final bool ready;
     if (system != null) {
       printerTitle = system.name;
-      printerSubtitle = system.url;
+      printerSubtitle = '已连接';
       ready = true;
     } else if (fallback != null) {
       printerTitle = fallback.name;
-      printerSubtitle = '${fallback.protocolLabel} · ${fallback.addressLabel}';
+      printerSubtitle = '已连接';
+      ready = true;
+    } else if (raw != null) {
+      printerTitle = raw.name;
+      printerSubtitle = '已连接';
       ready = true;
     } else {
       printerTitle = '选择打印机';
-      printerSubtitle = '扫描局域网打印机或使用系统打印';
+      printerSubtitle = '还没选打印机';
       ready = false;
     }
 
     final settings = state.settings;
     final summary = [
       settings.paperLabel,
-      settings.orientationLabel,
       settings.colorLabel,
       '${settings.copies} 份',
-      settings.qualityLabel,
     ].join('  ·  ');
 
     return Container(
@@ -842,45 +941,6 @@ class _TargetRow extends StatelessWidget {
   }
 }
 
-/// RAW 直连说明。
-class _RawNotice extends StatelessWidget {
-  const _RawNotice({required this.name});
-
-  final String name;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.secondaryContainer,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Row(
-        children: [
-          Icon(
-            Icons.bolt_rounded,
-            size: 17,
-            color: theme.colorScheme.onSecondaryContainer,
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              '将直连 $name（RAW 9100）',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSecondaryContainer,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
 
 /// 底部固定操作栏。
 class _ActionBar extends StatelessWidget {

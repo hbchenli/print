@@ -127,8 +127,6 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                       EmptyState(
                         icon: Icons.folder_open,
                         title: '文件列表是空的',
-                        message: '添加 PDF、Word、Excel、图片或文本文件，之后可以随时选择打印。'
-                            '文件会复制到应用私有目录，不会被系统随意清理。',
                         action: Wrap(
                           spacing: 8,
                           runSpacing: 8,
@@ -167,7 +165,6 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                       EmptyState(
                         icon: Icons.filter_alt_off_outlined,
                         title: '没有${_filter.label}类型的文件',
-                        message: '切换到「全部」查看其他文件。',
                       ),
                     ],
                   )
@@ -301,7 +298,7 @@ class _DocumentCard extends StatelessWidget {
     final statusSuffix = !exists
         ? ' · 文件已丢失'
         : unsupported != null
-        ? ' · 需转换格式'
+        ? ' · 暂不支持'
         : '';
 
     return Container(
@@ -357,10 +354,11 @@ class _DocumentCard extends StatelessWidget {
                   children: [
                     Text(
                       document.name,
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodyLarge?.copyWith(
                         fontWeight: FontWeight.w700,
+                        height: 1.3,
                       ),
                     ),
                     const SizedBox(height: 2),

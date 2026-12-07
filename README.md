@@ -1,4 +1,4 @@
-# 随身打印（wifi_print）
+# 三色打印（wifi_print）
 
 连接 WiFi 打印机的 iOS / Android 跨平台打印工具。基于 Flutter 构建，底层使用开源的
 [`printing`](https://pub.dev/packages/printing)（DavBfr/dart_pdf，Apache-2.0）：
@@ -73,9 +73,11 @@ lib/
 
 ## 界面设计约定
 
-- 浅灰页面底（`#F5F6FA`）+ 纯白卡片 + 20px 圆角，靠留白而不是描边分组。
-- 品牌蓝 `#2F5BFF` 只用于主操作、选中态和状态点，避免大面积铺色。
-- 首页固定「内容 → 打印机 → 设置」三层，打印/预览放在底部固定操作栏。
+- 渐变页面底 + 柔和光斑（`AppBackdrop`），纯白卡片浮在上面。
+- 品牌蓝 `#2F5BFF` 只用于主操作、选中态和状态点。
+- 首页只有三层：当前文件（含总页数）→ 打印机 → 打印设置，打印/预览在底部固定操作栏。
+- 打印机按设备名合并，一台机器只显示一条；点整行即选中。
+- 面向普通用户，界面不放协议名、IP、端口等技术细节。
 - 深色模式跟随系统，卡片层级用 `surfaceContainer*` 系列色而不是阴影。
 - 修改界面后运行 `flutter test test/golden/screens_golden_test.dart --update-goldens`，
   并逐张查看 `test/golden/goldens/` 下的截图确认排版。

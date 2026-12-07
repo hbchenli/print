@@ -25,8 +25,8 @@ void main() {
     await tester.pumpWidget(_app(state));
     await tester.pump();
 
-    expect(find.text('随身打印'), findsOneWidget);
-    expect(find.text('还没有选择文件'), findsOneWidget);
+    expect(find.text('三色打印'), findsOneWidget);
+    expect(find.text('选择要打印的文件'), findsOneWidget);
 
     await tester.tap(find.text('文件').last);
     await tester.pumpAndSettle();
@@ -45,7 +45,7 @@ void main() {
 
     await tester.tap(find.text('打印机').last);
     await tester.pumpAndSettle();
-    expect(find.text('同一 Wi-Fi 下的打印机'), findsOneWidget);
+    expect(find.text('还没有选打印机'), findsOneWidget);
   });
 
   testWidgets('打印设置面板可以修改纸张', (tester) async {

@@ -58,3 +58,6 @@ app.*.map.json
 # 发布签名文件与密码，不要提交
 android/key.properties
 android/keystore/
+
+# golden 测试失败时产生的对比图，不属于基准
+/test/golden/failures/
