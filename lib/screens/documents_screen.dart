@@ -86,19 +86,23 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     final documents = state.documents.where(_filter.matches).toList();
     final theme = Theme.of(context);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('文件'),
-        actions: [
-          IconButton(
-            tooltip: '添加文件',
-            onPressed: _pickFiles,
-            icon: const Icon(Icons.add_rounded),
-          ),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: Column(
+    return AppBackdrop(
+      accent: const Color(0xFF6E4BFF),
+      secondary: const Color(0xFF2F5BFF),
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
+          title: const Text('文件'),
+          actions: [
+            IconButton(
+              tooltip: '添加文件',
+              onPressed: _pickFiles,
+              icon: const Icon(Icons.add_rounded),
+            ),
+            const SizedBox(width: 8),
+          ],
+        ),
+        body: Column(
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
@@ -221,6 +225,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
             ),
         ],
       ),
+      ),
     );
   }
 
@@ -274,6 +279,16 @@ class _DocumentCard extends StatelessWidget {
     DocumentKind.other => Icons.insert_drive_file_outlined,
   };
 
+  /// 不同文件类型用不同颜色，方便快速扫视。
+  List<Color> get _tint => switch (document.kind) {
+    DocumentKind.image => const [Color(0xFF22C7D6), Color(0xFF2F80FF)],
+    DocumentKind.pdf => const [Color(0xFFFF5A6E), Color(0xFFFF8A5C)],
+    DocumentKind.word => const [Color(0xFF3B6BFF), Color(0xFF6E4BFF)],
+    DocumentKind.excel => const [Color(0xFF19B36B), Color(0xFF22C7A8)],
+    DocumentKind.text => const [Color(0xFF6B7280), Color(0xFF9AA3B2)],
+    DocumentKind.other => const [Color(0xFF8A93A6), Color(0xFFB3BAC7)],
+  };
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -289,11 +304,25 @@ class _DocumentCard extends StatelessWidget {
         ? ' · 需转换格式'
         : '';
 
-    return Material(
-      color: selected
-          ? theme.colorScheme.primaryContainer.withValues(alpha: 0.5)
-          : theme.colorScheme.surfaceContainerLow,
-      borderRadius: BorderRadius.circular(16),
+    return Container(
+      decoration: BoxDecoration(
+        color: selected
+            ? theme.colorScheme.primaryContainer.withValues(alpha: 0.55)
+            : theme.colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(18),
+        border: selected
+            ? Border.all(color: theme.colorScheme.primary, width: 1.4)
+            : null,
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF101828).withValues(
+              alpha: theme.brightness == Brightness.dark ? 0.3 : 0.05,
+            ),
+            blurRadius: 18,
+            offset: const Offset(0, 5),
+          ),
+        ],
+      ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onSelect,
@@ -302,21 +331,24 @@ class _DocumentCard extends StatelessWidget {
           child: Row(
             children: [
               Container(
-                width: 42,
-                height: 42,
+                width: 44,
+                height: 44,
                 decoration: BoxDecoration(
-                  color: selected
-                      ? theme.colorScheme.primary.withValues(alpha: 0.16)
-                      : theme.colorScheme.surfaceContainer,
-                  borderRadius: BorderRadius.circular(12),
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: _tint,
+                  ),
+                  borderRadius: BorderRadius.circular(13),
+                  boxShadow: [
+                    BoxShadow(
+                      color: _tint.first.withValues(alpha: 0.32),
+                      blurRadius: 10,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
                 ),
-                child: Icon(
-                  _icon,
-                  size: 21,
-                  color: selected
-                      ? theme.colorScheme.primary
-                      : theme.colorScheme.onSurfaceVariant,
-                ),
+                child: Icon(_icon, size: 21, color: Colors.white),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -328,7 +360,7 @@ class _DocumentCard extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodyLarge?.copyWith(
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -338,6 +370,7 @@ class _DocumentCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: statusColor,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
                   ],

@@ -1,5 +1,93 @@
 import 'package:material_ui/material_ui.dart';
 
+/// 页面背景：渐变底 + 柔和光斑，让白色卡片浮起来。
+class AppBackdrop extends StatelessWidget {
+  const AppBackdrop({
+    super.key,
+    required this.child,
+    this.accent = const Color(0xFF2F5BFF),
+    this.secondary = const Color(0xFF6E4BFF),
+  });
+
+  final Widget child;
+  final Color accent;
+  final Color secondary;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final colors = dark
+        ? const [Color(0xFF0A0D14), Color(0xFF131725), Color(0xFF0C1018)]
+        : const [Color(0xFFF7F9FF), Color(0xFFEDF1FE), Color(0xFFF7F2FF)];
+
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: colors,
+                stops: const [0, 0.55, 1],
+              ),
+            ),
+          ),
+        ),
+        Positioned(
+          top: -130,
+          right: -90,
+          child: _Glow(
+            size: 320,
+            color: accent.withValues(alpha: dark ? 0.30 : 0.20),
+          ),
+        ),
+        Positioned(
+          bottom: -150,
+          left: -110,
+          child: _Glow(
+            size: 340,
+            color: secondary.withValues(alpha: dark ? 0.24 : 0.16),
+          ),
+        ),
+        Positioned(
+          top: 220,
+          left: -140,
+          child: _Glow(
+            size: 260,
+            color: const Color(0xFF22C7D6).withValues(alpha: dark ? 0.16 : 0.10),
+          ),
+        ),
+        Positioned.fill(child: child),
+      ],
+    );
+  }
+}
+
+class _Glow extends StatelessWidget {
+  const _Glow({required this.size, required this.color});
+
+  final double size;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: RadialGradient(
+            colors: [color, color.withValues(alpha: 0)],
+            stops: const [0, 1],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// 通用卡片：白底、大圆角、无描边，靠留白分组。
 class SectionCard extends StatelessWidget {
   const SectionCard({

@@ -131,8 +131,12 @@ class _PrintPreviewScreenState extends State<PrintPreviewScreen> {
     final settings = state.settings;
     final theme = Theme.of(context);
 
-    return Scaffold(
-      appBar: AppBar(
+    return AppBackdrop(
+      accent: const Color(0xFF6E4BFF),
+      secondary: const Color(0xFF2F80FF),
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
         title: Text(
           '预览',
           maxLines: 1,
@@ -266,6 +270,7 @@ class _PrintPreviewScreenState extends State<PrintPreviewScreen> {
           ),
         ],
       ),
+      ),
     );
   }
 
@@ -319,7 +324,14 @@ class _PrintPreviewScreenState extends State<PrintPreviewScreen> {
     }
 
     return Container(
-      color: theme.colorScheme.surfaceContainer,
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerLowest.withValues(
+          alpha: 0.55,
+        ),
+        borderRadius: BorderRadius.circular(22),
+      ),
+      margin: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+      clipBehavior: Clip.antiAlias,
       child: PageView.builder(
         controller: _pageController,
         itemCount: _pages.length,

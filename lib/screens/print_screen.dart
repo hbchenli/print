@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../app.dart';
 import '../models/print_document.dart';
 import '../services/print_service.dart';
 import '../state/app_state.dart';
@@ -169,19 +170,21 @@ class _PrintScreenState extends State<PrintScreen> {
     final state = context.watch<AppState>();
     final document = state.activeDocument;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('随身打印'),
-        actions: [
-          IconButton(
-            tooltip: '刷新网络信息',
-            onPressed: state.refreshNetwork,
-            icon: const Icon(Icons.wifi_find_outlined, size: 22),
-          ),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: Column(
+    return AppBackdrop(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
+          title: const Text('随身打印'),
+          actions: [
+            IconButton(
+              tooltip: '刷新网络信息',
+              onPressed: state.refreshNetwork,
+              icon: const Icon(Icons.wifi_find_outlined, size: 22),
+            ),
+            const SizedBox(width: 8),
+          ],
+        ),
+        body: Column(
         children: [
           if (_busy) const LinearProgressIndicator(),
           Expanded(
@@ -190,27 +193,35 @@ class _PrintScreenState extends State<PrintScreen> {
                 : ListView(
                     padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
                     children: [
-                      _NetworkStrip(state: state),
-                      const SizedBox(height: 20),
-                      _ContentSection(
+                      _HeroCard(
                         state: state,
-                        selected: document,
+                        document: document,
                         onPickFiles: _pickFiles,
                         onPickImages: _pickImages,
                       ),
-                      const SizedBox(height: 12),
+                      if (state.documents.length > 1) ...[
+                        const SizedBox(height: 10),
+                        _DocumentSwitcher(
+                          state: state,
+                          active: document,
+                          onManage: _pickFiles,
+                        ),
+                      ],
+                      const SizedBox(height: 18),
+                      _SectionLabel(label: '打印目标'),
+                      const SizedBox(height: 8),
                       _StatusSection(
                         state: state,
                         onOpenPrinters: widget.onOpenPrinters,
                         onEditSettings: _openSettingsSheet,
                       ),
                       if (state.rawPrinter != null) ...[
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 10),
                         _RawNotice(name: state.rawPrinter!.name),
                       ],
                       if (state.canDirectPrint &&
                           state.systemPrinter != null) ...[
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 10),
                         OutlinedButton.icon(
                           onPressed: _busy ? null : () => _print(direct: true),
                           icon: const Icon(Icons.bolt, size: 18),
@@ -231,250 +242,400 @@ class _PrintScreenState extends State<PrintScreen> {
         onPreview: document == null ? null : _preview,
         onPrint: document == null || _busy ? null : () => _print(direct: false),
       ),
+      ),
     );
   }
 }
 
-/// 顶部网络状态：一行文字 + 状态点，不使用渐变卡片。
-class _NetworkStrip extends StatelessWidget {
-  const _NetworkStrip({required this.state});
-
-  final AppState state;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final connected = state.wifi.connected;
-    final color = connected
-        ? theme.colorScheme.primary
-        : theme.colorScheme.error;
-
-    return Row(
-      children: [
-        Icon(
-          connected ? Icons.wifi : Icons.wifi_off,
-          size: 16,
-          color: color,
-        ),
-        const SizedBox(width: 7),
-        Expanded(
-          child: Text(
-            connected
-                ? '${state.wifi.displayName}  ·  ${state.wifi.ip}'
-                : '未连接 Wi-Fi，请连接与打印机相同的网络',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-        ),
-        StatusDot(label: connected ? '在线' : '离线', color: color),
-      ],
-    );
-  }
-}
-
-/// 待打印内容区。
-class _ContentSection extends StatelessWidget {
-  const _ContentSection({
+/// 渐变首要卡片：把网络状态、当前文件和添加入口合成一块。
+class _HeroCard extends StatelessWidget {
+  const _HeroCard({
     required this.state,
-    required this.selected,
+    required this.document,
     required this.onPickFiles,
     required this.onPickImages,
   });
 
   final AppState state;
-  final PrintDocument? selected;
+  final PrintDocument? document;
   final VoidCallback onPickFiles;
   final void Function({bool fromCamera}) onPickImages;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final document = selected;
+    final connected = state.wifi.connected;
+    final current = document;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            Text('待打印', style: theme.textTheme.titleMedium),
-            if (state.documents.isNotEmpty) ...[
-              const SizedBox(width: 6),
-              Text(
-                '${state.documents.length}',
-                style: theme.textTheme.titleMedium?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(26),
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: DecoratedBox(
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [WifiPrintApp.brand, WifiPrintApp.brandAlt],
                 ),
               ),
-            ],
-            const Spacer(),
-            IconButton(
-              tooltip: '添加文件',
-              onPressed: onPickFiles,
-              icon: const Icon(Icons.add_rounded),
             ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        if (document == null)
-          SectionCard(
-            padding: const EdgeInsets.fromLTRB(18, 26, 18, 22),
+          ),
+          Positioned(
+            right: -46,
+            top: -58,
+            child: _Blob(size: 168, opacity: 0.16),
+          ),
+          Positioned(
+            left: -34,
+            bottom: -70,
+            child: _Blob(size: 150, opacity: 0.1),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(
-                  Icons.description_outlined,
-                  size: 32,
-                  color: theme.colorScheme.onSurfaceVariant.withValues(
-                    alpha: 0.5,
-                  ),
+                Row(
+                  children: [
+                    _GlassChip(
+                      icon: connected ? Icons.wifi : Icons.wifi_off,
+                      label: connected
+                          ? (state.wifi.ip ?? state.wifi.displayName)
+                          : '未连接 Wi-Fi',
+                    ),
+                    const Spacer(),
+                    _GlassChip(
+                      icon: Icons.layers_outlined,
+                      label: '${state.documents.length} 个文件',
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 12),
-                Text(
-                  '还没有选择文件',
-                  style: theme.textTheme.bodyLarge?.copyWith(
-                    fontWeight: FontWeight.w600,
+                const SizedBox(height: 20),
+                if (current == null) ...[
+                  const Text(
+                    '还没有选择文件',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 25,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.8,
+                      height: 1.2,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '支持 PDF、Word、Excel、图片与纯文本',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+                  const SizedBox(height: 6),
+                  Text(
+                    'PDF · Word · Excel · 图片 · 纯文本',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: Colors.white.withValues(alpha: 0.82),
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
-                ),
+                ] else ...[
+                  Row(
+                    children: [
+                      Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.2),
+                          borderRadius: BorderRadius.circular(13),
+                        ),
+                        child: Icon(
+                          _iconFor(current),
+                          color: Colors.white,
+                          size: 22,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              current.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 18,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: -0.3,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              '${current.kindLabel} · ${current.sizeLabel}',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: Colors.white.withValues(alpha: 0.8),
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: '移除',
+                        onPressed: () => state.removeDocument(current),
+                        icon: Icon(
+                          Icons.close_rounded,
+                          size: 20,
+                          color: Colors.white.withValues(alpha: 0.9),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
                 const SizedBox(height: 18),
                 Row(
                   children: [
                     Expanded(
-                      child: FilledButton.icon(
-                        onPressed: onPickFiles,
-                        icon: const Icon(Icons.attach_file, size: 18),
-                        label: const Text('选文件'),
+                      flex: 3,
+                      child: _GlassButton(
+                        icon: Icons.attach_file,
+                        label: '选择文件',
+                        onTap: onPickFiles,
+                        filled: true,
                       ),
                     ),
-                    const SizedBox(width: 10),
+                    const SizedBox(width: 8),
                     Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () => onPickImages(),
-                        icon: const Icon(
-                          Icons.photo_library_outlined,
-                          size: 18,
-                        ),
-                        label: const Text('相册'),
+                      flex: 2,
+                      child: _GlassButton(
+                        icon: Icons.photo_library_outlined,
+                        label: '相册',
+                        onTap: () => onPickImages(),
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    IconButton.outlined(
-                      tooltip: '拍照',
-                      onPressed: () => onPickImages(fromCamera: true),
-                      icon: const Icon(Icons.photo_camera_outlined, size: 20),
+                    const SizedBox(width: 8),
+                    _GlassButton(
+                      icon: Icons.photo_camera_outlined,
+                      label: '拍照',
+                      onTap: () => onPickImages(fromCamera: true),
+                      compact: true,
                     ),
                   ],
                 ),
-              ],
-            ),
-          )
-        else
-          SectionCard(
-            padding: const EdgeInsets.fromLTRB(16, 16, 10, 8),
-            child: Column(
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 46,
-                      height: 46,
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.primaryContainer,
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: Icon(
-                        _iconFor(document),
-                        color: theme.colorScheme.onPrimaryContainer,
-                        size: 22,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            document.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodyLarge?.copyWith(
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            '${document.kindLabel} · ${document.sizeLabel}',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: '移除',
-                      onPressed: () => state.removeDocument(document),
-                      icon: const Icon(Icons.close_rounded, size: 20),
-                    ),
-                  ],
-                ),
-                if (state.documents.length > 1) ...[
-                  const SizedBox(height: 4),
-                  const Divider(indent: 0, endIndent: 6),
-                  for (final item in state.documents)
-                    if (item.id != document.id)
-                      InkWell(
-                        borderRadius: BorderRadius.circular(10),
-                        onTap: () => state.selectDocument(item),
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(4, 9, 6, 9),
-                          child: Row(
-                            children: [
-                              Icon(
-                                _iconFor(item),
-                                size: 17,
-                                color: theme.colorScheme.onSurfaceVariant,
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Text(
-                                  item.name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.bodyMedium?.copyWith(
-                                    color: theme.colorScheme.onSurfaceVariant,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                ],
               ],
             ),
           ),
-      ],
+        ],
+      ),
     );
   }
 
-  IconData _iconFor(PrintDocument document) => switch (document.kind) {
-    DocumentKind.image => Icons.image_outlined,
+  IconData _iconFor(PrintDocument document) => switch (document.kind) {    DocumentKind.image => Icons.image_outlined,
     DocumentKind.pdf => Icons.picture_as_pdf_outlined,
     DocumentKind.text => Icons.article_outlined,
     DocumentKind.word => Icons.description_outlined,
     DocumentKind.excel => Icons.table_chart_outlined,
     DocumentKind.other => Icons.insert_drive_file_outlined,
   };
+}
+
+class _Blob extends StatelessWidget {
+  const _Blob({required this.size, required this.opacity});
+
+  final double size;
+  final double opacity;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: RadialGradient(
+          colors: [
+            Colors.white.withValues(alpha: opacity),
+            Colors.white.withValues(alpha: 0),
+          ],
+          stops: const [0.25, 1],
+        ),
+      ),
+    );
+  }
+}
+
+class _GlassChip extends StatelessWidget {
+  const _GlassChip({required this.icon, required this.label});
+
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.18),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: Colors.white),
+          const SizedBox(width: 5),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 150),
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _GlassButton extends StatelessWidget {
+  const _GlassButton({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.filled = false,
+    this.compact = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool filled;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = filled
+        ? Colors.white
+        : Colors.white.withValues(alpha: 0.18);
+    final fg = filled ? WifiPrintApp.brand : Colors.white;
+    return Material(
+      color: bg,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Container(
+          height: 46,
+          padding: EdgeInsets.symmetric(horizontal: compact ? 12 : 10),
+          alignment: Alignment.center,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 18, color: fg),
+              if (!compact) ...[
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: fg,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 多文件时的横向切换条。
+class _DocumentSwitcher extends StatelessWidget {
+  const _DocumentSwitcher({
+    required this.state,
+    required this.active,
+    required this.onManage,
+  });
+
+  final AppState state;
+  final PrintDocument? active;
+  final VoidCallback onManage;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return SizedBox(
+      height: 34,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        children: [
+          for (final item in state.documents)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: ChoiceChip(
+                avatar: Icon(
+                  item.id == active?.id
+                      ? Icons.check_circle_rounded
+                      : Icons.circle_outlined,
+                  size: 15,
+                  color: item.id == active?.id
+                      ? theme.colorScheme.primary
+                      : theme.colorScheme.onSurfaceVariant,
+                ),
+                label: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 140),
+                  child: Text(
+                    item.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                selected: item.id == active?.id,
+                onSelected: (_) => state.selectDocument(item),
+              ),
+            ),
+          ActionChip(
+            avatar: Icon(
+              Icons.add_rounded,
+              size: 16,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+            label: const Text('添加'),
+            onPressed: onManage,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SectionLabel extends StatelessWidget {
+  const _SectionLabel({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(left: 4),
+      child: Text(
+        label,
+        style: theme.textTheme.labelMedium?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.6,
+        ),
+      ),
+    );
+  }
 }
 
 /// 打印机 + 打印设置，合并为一张分组列表。
@@ -497,15 +658,19 @@ class _StatusSection extends StatelessWidget {
 
     final String printerTitle;
     final String printerSubtitle;
+    final bool ready;
     if (system != null) {
       printerTitle = system.name;
       printerSubtitle = system.url;
+      ready = true;
     } else if (fallback != null) {
       printerTitle = fallback.name;
       printerSubtitle = '${fallback.protocolLabel} · ${fallback.addressLabel}';
+      ready = true;
     } else {
       printerTitle = '选择打印机';
       printerSubtitle = '扫描局域网打印机或使用系统打印';
+      ready = false;
     }
 
     final settings = state.settings;
@@ -515,45 +680,164 @@ class _StatusSection extends StatelessWidget {
       settings.colorLabel,
       '${settings.copies} 份',
       settings.qualityLabel,
-    ].join(' · ');
+    ].join('  ·  ');
 
-    return GroupCard(
-      children: [
-        ListRow(
-          icon: Icons.print_outlined,
-          title: printerTitle,
-          subtitle: printerSubtitle,
-          onTap: onOpenPrinters,
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (system != null)
-                IconButton(
-                  tooltip: '清除直连打印机',
-                  visualDensity: VisualDensity.compact,
-                  onPressed: () => state.setSystemPrinter(null),
-                  icon: const Icon(Icons.link_off, size: 18),
+    return Container(
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(22),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF101828).withValues(alpha: 0.05),
+            blurRadius: 20,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Column(
+        children: [
+          _TargetRow(
+            icon: Icons.print_rounded,
+            title: printerTitle,
+            subtitle: printerSubtitle,
+            accent: ready
+                ? theme.colorScheme.primary
+                : theme.colorScheme.onSurfaceVariant,
+            badge: ready ? '就绪' : null,
+            onTap: onOpenPrinters,
+            trailing: system == null
+                ? null
+                : IconButton(
+                    tooltip: '清除直连打印机',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => state.setSystemPrinter(null),
+                    icon: const Icon(Icons.link_off, size: 18),
+                  ),
+          ),
+          Divider(
+            height: 1,
+            indent: 66,
+            color: theme.colorScheme.outlineVariant,
+          ),
+          _TargetRow(
+            icon: Icons.tune_rounded,
+            title: '打印设置',
+            subtitle: summary,
+            accent: theme.colorScheme.secondary,
+            onTap: onEditSettings,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TargetRow extends StatelessWidget {
+  const _TargetRow({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.accent,
+    this.onTap,
+    this.trailing,
+    this.badge,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final Color accent;
+  final VoidCallback? onTap;
+  final Widget? trailing;
+  final String? badge;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return InkWell(
+      borderRadius: BorderRadius.circular(22),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+        child: Row(
+          children: [
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    accent.withValues(alpha: 0.95),
+                    accent.withValues(alpha: 0.62),
+                  ],
                 ),
-              Icon(
-                Icons.chevron_right_rounded,
-                color: theme.colorScheme.onSurfaceVariant.withValues(
-                  alpha: 0.6,
-                ),
+                borderRadius: BorderRadius.circular(12),
               ),
-            ],
-          ),
+              child: Icon(icon, size: 19, color: Colors.white),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodyLarge?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 15,
+                          ),
+                        ),
+                      ),
+                      if (badge != null) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: accent.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            badge!,
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              color: accent,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            ?trailing,
+            Icon(
+              Icons.chevron_right_rounded,
+              color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
+            ),
+          ],
         ),
-        ListRow(
-          icon: Icons.tune,
-          title: '打印设置',
-          subtitle: summary,
-          onTap: onEditSettings,
-          trailing: Icon(
-            Icons.chevron_right_rounded,
-            color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
-          ),
-        ),
-      ],
+      ),
     );
   }
 }
@@ -570,22 +854,25 @@ class _RawNotice extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
       decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainer,
-        borderRadius: BorderRadius.circular(14),
+        color: theme.colorScheme.secondaryContainer,
+        borderRadius: BorderRadius.circular(16),
       ),
       child: Row(
         children: [
           Icon(
-            Icons.bolt_outlined,
+            Icons.bolt_rounded,
             size: 17,
-            color: theme.colorScheme.onSurfaceVariant,
+            color: theme.colorScheme.onSecondaryContainer,
           ),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               '将直连 $name（RAW 9100）',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
+                color: theme.colorScheme.onSecondaryContainer,
+                fontWeight: FontWeight.w600,
               ),
             ),
           ),
@@ -612,11 +899,9 @@ class _ActionBar extends StatelessWidget {
     final theme = Theme.of(context);
     return Container(
       decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerLow,
+        color: theme.colorScheme.surfaceContainerLowest,
         border: Border(
-          top: BorderSide(
-            color: theme.colorScheme.outlineVariant.withValues(alpha: 0.8),
-          ),
+          top: BorderSide(color: theme.colorScheme.outlineVariant),
         ),
       ),
       child: SafeArea(
@@ -625,35 +910,70 @@ class _ActionBar extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
           child: Row(
             children: [
-              OutlinedButton.icon(
-                onPressed: onPreview,
-                icon: const Icon(Icons.visibility_outlined, size: 18),
-                label: const Text('预览'),
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(0, 50),
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
+              Container(
+                height: 54,
+                width: 54,
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surfaceContainer,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: IconButton(
+                  tooltip: '预览',
+                  onPressed: onPreview,
+                  icon: const Icon(Icons.visibility_outlined, size: 21),
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 10),
               Expanded(
-                child: FilledButton.icon(
-                  onPressed: onPrint,
-                  icon: busy
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(16),
+                    gradient: onPrint == null
+                        ? null
+                        : const LinearGradient(
+                            begin: Alignment.centerLeft,
+                            end: Alignment.centerRight,
+                            colors: [
+                              WifiPrintApp.brand,
+                              WifiPrintApp.brandAlt,
+                            ],
                           ),
-                        )
-                      : const Icon(Icons.print_rounded, size: 19),
-                  label: Text(busy ? '正在发送…' : '打印'),
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size(0, 50),
-                    textStyle: theme.textTheme.labelLarge?.copyWith(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
+                    boxShadow: onPrint == null
+                        ? null
+                        : [
+                            BoxShadow(
+                              color: WifiPrintApp.brand.withValues(alpha: 0.32),
+                              blurRadius: 18,
+                              offset: const Offset(0, 6),
+                            ),
+                          ],
+                  ),
+                  child: FilledButton.icon(
+                    onPressed: onPrint,
+                    icon: busy
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(Icons.print_rounded, size: 20),
+                    label: Text(busy ? '正在发送…' : '打印'),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, 54),
+                      backgroundColor: Colors.transparent,
+                      disabledBackgroundColor:
+                          theme.colorScheme.surfaceContainer,
+                      shadowColor: Colors.transparent,
+                      foregroundColor: Colors.white,
+                      disabledForegroundColor: theme.colorScheme.onSurfaceVariant,
+                      textStyle: theme.textTheme.labelLarge?.copyWith(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.3,
+                      ),
                     ),
                   ),
                 ),

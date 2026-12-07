@@ -1,7 +1,7 @@
 name: wifi_print
 description: "连接 WiFi 打印机的跨平台打印工具（AirPrint / IPP）"
 publish_to: 'none'
-version: 1.0.0+5
+version: 1.0.0+6
 
 environment:
   sdk: ^3.13.0

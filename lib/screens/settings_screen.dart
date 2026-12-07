@@ -75,9 +75,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final wifi = state.wifi;
     final info = state.capabilities;
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('设置')),
-      body: ListView(
+    return AppBackdrop(
+      accent: const Color(0xFF19B36B),
+      secondary: const Color(0xFF2F5BFF),
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(title: const Text('设置')),
+        body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
         children: [
           SectionCard(
@@ -260,6 +264,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
         ],
+      ),
       ),
     );
   }

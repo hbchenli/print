@@ -45,7 +45,7 @@ void main() {
 
     await tester.tap(find.text('打印机').last);
     await tester.pumpAndSettle();
-    expect(find.text('局域网打印机'), findsOneWidget);
+    expect(find.text('同一 Wi-Fi 下的打印机'), findsOneWidget);
   });
 
   testWidgets('打印设置面板可以修改纸张', (tester) async {
