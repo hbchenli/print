@@ -80,6 +80,62 @@ void main() {
     );
   });
 
+  testWidgets('首页（选中文件）', (tester) async {
+    final dir = Directory.systemTemp.createTempSync('wifi_print_golden');
+    addTearDown(() => dir.deleteSync(recursive: true));
+
+    File('${dir.path}/invoice.pdf').writeAsBytesSync([0]);
+    File('${dir.path}/scan.jpg').writeAsBytesSync([0]);
+
+    final state = await pumpApp(tester);
+    await tester.runAsync(
+      () => state.addDocuments([
+        PrintDocument(
+          id: '${dir.path}/invoice.pdf',
+          name: 'invoice.pdf',
+          path: '${dir.path}/invoice.pdf',
+          kind: DocumentKind.pdf,
+          sizeBytes: 348213,
+        ),
+        PrintDocument(
+          id: '${dir.path}/scan.jpg',
+          name: 'scan.jpg',
+          path: '${dir.path}/scan.jpg',
+          kind: DocumentKind.image,
+          sizeBytes: 1820312,
+        ),
+      ]),
+    );
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/08_home_selected.png'),
+    );
+  });
+
+  testWidgets('首页（深色）', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390 * 2, 844 * 2);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+
+    final state = AppState();
+    await tester.runAsync(state.initialize);
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AppState>.value(
+        value: state,
+        child: const WifiPrintApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/09_home_dark.png'),
+    );
+  });
+
   testWidgets('打印机', (tester) async {
     await pumpApp(tester);
     await tester.tap(find.text('打印机').last);
@@ -159,7 +215,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('文件').last);
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilterChip, 'Word'));
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Word'));
     await tester.pumpAndSettle();
     await expectLater(
       find.byType(MaterialApp),
@@ -179,7 +235,7 @@ void main() {
 
   testWidgets('打印设置面板', (tester) async {
     await pumpApp(tester);
-    await tester.tap(find.text('调整'));
+    await tester.tap(find.text('打印设置'));
     await tester.pumpAndSettle();
     await expectLater(
       find.byType(MaterialApp),

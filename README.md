@@ -67,9 +67,18 @@ lib/
 │   ├── print_preview_screen.dart # PDF 预览
 │   └── settings_screen.dart  # 网络、参数、测试页
 └── widgets/
-    ├── common.dart           # 通用卡片/空状态/信息行
+    ├── common.dart           # 通用卡片/列表行/标签/空状态
     └── print_settings_panel.dart # 打印参数面板
 ```
+
+## 界面设计约定
+
+- 浅灰页面底（`#F5F6FA`）+ 纯白卡片 + 20px 圆角，靠留白而不是描边分组。
+- 品牌蓝 `#2F5BFF` 只用于主操作、选中态和状态点，避免大面积铺色。
+- 首页固定「内容 → 打印机 → 设置」三层，打印/预览放在底部固定操作栏。
+- 深色模式跟随系统，卡片层级用 `surfaceContainer*` 系列色而不是阴影。
+- 修改界面后运行 `flutter test test/golden/screens_golden_test.dart --update-goldens`，
+  并逐张查看 `test/golden/goldens/` 下的截图确认排版。
 
 ## 开发运行
 

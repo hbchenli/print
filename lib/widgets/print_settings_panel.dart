@@ -47,8 +47,8 @@ class PrintSettingsPanel extends StatelessWidget {
                         paper.isCustom
                             ? '自定义尺寸'
                             : '${paper.label}  '
-                                '${paper.widthMm.toStringAsFixed(0)}×'
-                                '${paper.heightMm.toStringAsFixed(0)} mm',
+                                  '${paper.widthMm.toStringAsFixed(0)}×'
+                                  '${paper.heightMm.toStringAsFixed(0)} mm',
                       ),
                     ),
                 ],
@@ -90,8 +90,8 @@ class PrintSettingsPanel extends StatelessWidget {
         ),
         _FieldGroup(
           label: '方向',
-          child: SegmentedButton<PageOrientation>(
-            showSelectedIcon: false,
+          child: _Segmented<PageOrientation>(
+            value: settings.orientation,
             segments: const [
               ButtonSegment(
                 value: PageOrientation.portrait,
@@ -102,23 +102,20 @@ class PrintSettingsPanel extends StatelessWidget {
                 label: Text('横向'),
               ),
             ],
-            selected: {settings.orientation},
-            onSelectionChanged: (selection) => update(
-              settings.copyWith(orientation: selection.first),
-            ),
+            onChanged: (value) =>
+                update(settings.copyWith(orientation: value)),
           ),
         ),
         _FieldGroup(
           label: '边距',
-          child: SegmentedButton<_MarginPreset>(
-            showSelectedIcon: false,
+          child: _Segmented<_MarginPreset>(
+            value: preset,
             segments: [
               for (final item in _MarginPreset.values)
                 ButtonSegment(value: item, label: Text(item.label)),
             ],
-            selected: {preset},
-            onSelectionChanged: (selection) {
-              final mm = selection.first.mm;
+            onChanged: (value) {
+              final mm = value.mm;
               update(
                 settings.copyWith(
                   marginTopMm: mm,
@@ -132,65 +129,73 @@ class PrintSettingsPanel extends StatelessWidget {
         ),
         _FieldGroup(
           label: '缩放',
-          child: SegmentedButton<ScaleMode>(
-            showSelectedIcon: false,
+          child: _Segmented<ScaleMode>(
+            value: settings.scaleMode,
             segments: const [
               ButtonSegment(value: ScaleMode.fit, label: Text('适应')),
               ButtonSegment(value: ScaleMode.fill, label: Text('填满')),
               ButtonSegment(value: ScaleMode.actual, label: Text('原始')),
             ],
-            selected: {settings.scaleMode},
-            onSelectionChanged: (selection) => update(
-              settings.copyWith(scaleMode: selection.first),
-            ),
+            onChanged: (value) => update(settings.copyWith(scaleMode: value)),
           ),
         ),
         _FieldGroup(
           label: '颜色',
-          child: SegmentedButton<ColorMode>(
-            showSelectedIcon: false,
+          child: _Segmented<ColorMode>(
+            value: settings.colorMode,
             segments: const [
               ButtonSegment(
                 value: ColorMode.color,
-                icon: Icon(Icons.palette_outlined),
                 label: Text('彩色'),
               ),
               ButtonSegment(
                 value: ColorMode.grayscale,
-                icon: Icon(Icons.tonality),
                 label: Text('灰度'),
               ),
             ],
-            selected: {settings.colorMode},
-            onSelectionChanged: (selection) => update(
-              settings.copyWith(colorMode: selection.first),
-            ),
+            onChanged: (value) => update(settings.copyWith(colorMode: value)),
           ),
         ),
         _FieldGroup(
           label: '份数',
-          child: Row(
-            children: [
-              IconButton.filledTonal(
-                onPressed: settings.copies > 1
-                    ? () => update(settings.copyWith(copies: settings.copies - 1))
-                    : null,
-                icon: const Icon(Icons.remove),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Container(
+              height: 44,
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.surfaceContainer,
+                borderRadius: BorderRadius.circular(14),
               ),
-              Expanded(
-                child: Text(
-                  '${settings.copies} 份',
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _StepButton(
+                    icon: Icons.remove_rounded,
+                    onPressed: settings.copies > 1
+                        ? () => update(
+                            settings.copyWith(copies: settings.copies - 1),
+                          )
+                        : null,
+                  ),
+                  SizedBox(
+                    width: 52,
+                    child: Text(
+                      '${settings.copies}',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  ),
+                  _StepButton(
+                    icon: Icons.add_rounded,
+                    onPressed: settings.copies < 99
+                        ? () => update(
+                            settings.copyWith(copies: settings.copies + 1),
+                          )
+                        : null,
+                  ),
+                ],
               ),
-              IconButton.filledTonal(
-                onPressed: settings.copies < 99
-                    ? () => update(settings.copyWith(copies: settings.copies + 1))
-                    : null,
-                icon: const Icon(Icons.add),
-              ),
-            ],
+            ),
           ),
         ),
         _FieldGroup(
@@ -198,10 +203,7 @@ class PrintSettingsPanel extends StatelessWidget {
           child: _DropdownField<DuplexMode>(
             value: settings.duplex,
             items: const [
-              DropdownMenuItem(
-                value: DuplexMode.simplex,
-                child: Text('单面'),
-              ),
+              DropdownMenuItem(value: DuplexMode.simplex, child: Text('单面')),
               DropdownMenuItem(
                 value: DuplexMode.longEdge,
                 child: Text('双面 · 长边翻页'),
@@ -219,26 +221,22 @@ class PrintSettingsPanel extends StatelessWidget {
         ),
         _FieldGroup(
           label: '质量',
-          child: SegmentedButton<PrintQuality>(
-            showSelectedIcon: false,
+          last: true,
+          child: _Segmented<PrintQuality>(
+            value: settings.quality,
             segments: const [
               ButtonSegment(value: PrintQuality.draft, label: Text('草稿')),
               ButtonSegment(value: PrintQuality.normal, label: Text('标准')),
               ButtonSegment(value: PrintQuality.high, label: Text('高质量')),
             ],
-            selected: {settings.quality},
-            onSelectionChanged: (selection) => update(
-              settings.copyWith(quality: selection.first),
-            ),
+            onChanged: (value) => update(settings.copyWith(quality: value)),
           ),
         ),
-        const SizedBox(height: 4),
         Text(
-          '提示：份数、颜色、双面等选项最终以系统打印对话框中的设置为准，'
-          '不同打印机支持的能力可能不同。',
+          '份数、颜色、双面等选项最终以系统打印对话框中的设置为准。',
           style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
         ),
       ],
     );
@@ -260,28 +258,87 @@ class PrintSettingsPanel extends StatelessWidget {
 }
 
 class _FieldGroup extends StatelessWidget {
-  const _FieldGroup({required this.label, required this.child});
+  const _FieldGroup({
+    required this.label,
+    required this.child,
+    this.last = false,
+  });
 
   final String label;
   final Widget child;
+  final bool last;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
+      padding: EdgeInsets.only(bottom: last ? 12 : 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
             label,
-            style: theme.textTheme.labelLarge?.copyWith(
+            style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
+              fontWeight: FontWeight.w500,
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 7),
           child,
         ],
+      ),
+    );
+  }
+}
+
+/// 单选分段控件：统一交互和默认样式。
+class _Segmented<T extends Object> extends StatelessWidget {
+  const _Segmented({
+    required this.value,
+    required this.segments,
+    required this.onChanged,
+  });
+
+  final T value;
+  final List<ButtonSegment<T>> segments;
+  final ValueChanged<T> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: double.infinity,
+      child: SegmentedButton<T>(
+        showSelectedIcon: false,
+        segments: segments,
+        selected: {value},
+        onSelectionChanged: (selection) => onChanged(selection.first),
+      ),
+    );
+  }
+}
+
+class _StepButton extends StatelessWidget {
+  const _StepButton({required this.icon, required this.onPressed});
+
+  final IconData icon;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: onPressed,
+      child: SizedBox(
+        width: 44,
+        height: 44,
+        child: Icon(
+          icon,
+          size: 20,
+          color: onPressed == null
+              ? theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.35)
+              : theme.colorScheme.onSurface,
+        ),
       ),
     );
   }
@@ -300,15 +357,24 @@ class _DropdownField<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InputDecorator(
-      decoration: const InputDecoration(
-        contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+    final theme = Theme.of(context);
+    return Container(
+      height: 48,
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainer,
+        borderRadius: BorderRadius.circular(14),
       ),
       child: DropdownButtonHideUnderline(
         child: DropdownButton<T>(
           value: value,
           isExpanded: true,
           isDense: true,
+          borderRadius: BorderRadius.circular(16),
+          icon: Icon(
+            Icons.keyboard_arrow_down_rounded,
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
           items: items,
           onChanged: onChanged,
         ),
@@ -334,8 +400,9 @@ class _NumberField extends StatefulWidget {
 }
 
 class _NumberFieldState extends State<_NumberField> {
-  late final TextEditingController _controller =
-      TextEditingController(text: widget.value.toStringAsFixed(0));
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.value.toStringAsFixed(0),
+  );
 
   @override
   void dispose() {

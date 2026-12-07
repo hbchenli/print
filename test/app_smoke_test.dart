@@ -26,7 +26,7 @@ void main() {
     await tester.pump();
 
     expect(find.text('随身打印'), findsOneWidget);
-    expect(find.text('还没有待打印的文件'), findsOneWidget);
+    expect(find.text('还没有选择文件'), findsOneWidget);
 
     await tester.tap(find.text('文件').last);
     await tester.pumpAndSettle();

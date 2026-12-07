@@ -137,7 +137,7 @@ class _PrintScreenState extends State<PrintScreen> {
       builder: (context) {
         return DraggableScrollableSheet(
           expand: false,
-          initialChildSize: 0.85,
+          initialChildSize: 0.88,
           minChildSize: 0.5,
           maxChildSize: 0.96,
           builder: (context, controller) {
@@ -147,15 +147,14 @@ class _PrintScreenState extends State<PrintScreen> {
                 20,
                 0,
                 20,
-                24 + MediaQuery.viewInsetsOf(context).bottom,
+                28 + MediaQuery.viewInsetsOf(context).bottom,
               ),
               children: [
                 Text(
                   '打印设置',
-                  style: Theme.of(context).textTheme.titleLarge
-                      ?.copyWith(fontWeight: FontWeight.w700),
+                  style: Theme.of(context).textTheme.headlineSmall,
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 20),
                 const PrintSettingsPanel(),
               ],
             );
@@ -168,170 +167,53 @@ class _PrintScreenState extends State<PrintScreen> {
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
-    final theme = Theme.of(context);
     final document = state.activeDocument;
 
     return Scaffold(
       appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('随身打印'),
-            Text(
-              state.wifi.displayName,
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ),
+        title: const Text('随身打印'),
         actions: [
           IconButton(
             tooltip: '刷新网络信息',
             onPressed: state.refreshNetwork,
-            icon: const Icon(Icons.wifi_find_outlined),
+            icon: const Icon(Icons.wifi_find_outlined, size: 22),
           ),
-          const SizedBox(width: 4),
+          const SizedBox(width: 8),
         ],
       ),
       body: Column(
         children: [
-          if (_busy) const LinearProgressIndicator(minHeight: 2),
+          if (_busy) const LinearProgressIndicator(),
           Expanded(
             child: !state.initialized
                 ? const Center(child: CircularProgressIndicator())
                 : ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
                     children: [
-                      _NetworkBanner(state: state),
-                      const SizedBox(height: 12),
-                      SectionCard(
-                        title: '打印内容',
-                        icon: Icons.description_outlined,
-                        action: Text(
-                          '${state.documents.length} 个',
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: [
-                                FilledButton.tonalIcon(
-                                  onPressed: _pickFiles,
-                                  icon: const Icon(Icons.attach_file),
-                                  label: const Text('文件'),
-                                ),
-                                FilledButton.tonalIcon(
-                                  onPressed: () => _pickImages(),
-                                  icon: const Icon(
-                                    Icons.photo_library_outlined,
-                                  ),
-                                  label: const Text('相册'),
-                                ),
-                                FilledButton.tonalIcon(
-                                  onPressed: () =>
-                                      _pickImages(fromCamera: true),
-                                  icon: const Icon(Icons.photo_camera_outlined),
-                                  label: const Text('拍照'),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 12),
-                            if (state.documents.isEmpty)
-                              const EmptyState(
-                                compact: true,
-                                icon: Icons.note_add_outlined,
-                                title: '还没有待打印的文件',
-                                message: '支持 PDF、Word、Excel、图片、纯文本，也可以直接拍照打印。',
-                              )
-                            else
-                              for (final item in state.documents)
-                                _DocumentTile(
-                                  document: item,
-                                  selected: item.id == document?.id,
-                                  onSelect: () => state.selectDocument(item),
-                                  onDelete: () => state.removeDocument(item),
-                                ),
-                          ],
-                        ),
+                      _NetworkStrip(state: state),
+                      const SizedBox(height: 20),
+                      _ContentSection(
+                        state: state,
+                        selected: document,
+                        onPickFiles: _pickFiles,
+                        onPickImages: _pickImages,
                       ),
                       const SizedBox(height: 12),
-                      _PrinterCard(
+                      _StatusSection(
                         state: state,
                         onOpenPrinters: widget.onOpenPrinters,
-                      ),
-                      const SizedBox(height: 12),
-                      _SettingsSummaryCard(
-                        state: state,
-                        onEdit: _openSettingsSheet,
-                      ),
-                      const SizedBox(height: 20),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed: document == null ? null : _preview,
-                              icon: const Icon(Icons.preview_outlined),
-                              label: const Text('预览'),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: FilledButton.icon(
-                              onPressed: document == null || _busy
-                                  ? null
-                                  : () => _print(direct: false),
-                              icon: const Icon(Icons.print),
-                              label: const Text('打印'),
-                            ),
-                          ),
-                        ],
+                        onEditSettings: _openSettingsSheet,
                       ),
                       if (state.rawPrinter != null) ...[
                         const SizedBox(height: 12),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 10,
-                          ),
-                          decoration: BoxDecoration(
-                            color: theme.colorScheme.secondaryContainer
-                                .withValues(alpha: 0.45),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Row(
-                            children: [
-                              Icon(
-                                Icons.print_outlined,
-                                size: 18,
-                                color: theme.colorScheme.onSecondaryContainer,
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  '将直连 ${state.rawPrinter!.name}'
-                                  '（RAW 9100，不走系统打印）',
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color:
-                                        theme.colorScheme.onSecondaryContainer,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
+                        _RawNotice(name: state.rawPrinter!.name),
                       ],
                       if (state.canDirectPrint &&
                           state.systemPrinter != null) ...[
-                        const SizedBox(height: 8),
+                        const SizedBox(height: 12),
                         OutlinedButton.icon(
                           onPressed: _busy ? null : () => _print(direct: true),
-                          icon: const Icon(Icons.bolt),
+                          icon: const Icon(Icons.bolt, size: 18),
                           label: Text(
                             '直接打印到 ${state.systemPrinter!.name}',
                             maxLines: 1,
@@ -344,12 +226,18 @@ class _PrintScreenState extends State<PrintScreen> {
           ),
         ],
       ),
+      bottomNavigationBar: _ActionBar(
+        busy: _busy,
+        onPreview: document == null ? null : _preview,
+        onPrint: document == null || _busy ? null : () => _print(direct: false),
+      ),
     );
   }
 }
 
-class _NetworkBanner extends StatelessWidget {
-  const _NetworkBanner({required this.state});
+/// 顶部网络状态：一行文字 + 状态点，不使用渐变卡片。
+class _NetworkStrip extends StatelessWidget {
+  const _NetworkStrip({required this.state});
 
   final AppState state;
 
@@ -361,71 +249,225 @@ class _NetworkBanner extends StatelessWidget {
         ? theme.colorScheme.primary
         : theme.colorScheme.error;
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            theme.colorScheme.primaryContainer.withValues(alpha: 0.7),
-            theme.colorScheme.surfaceContainerLow,
-          ],
+    return Row(
+      children: [
+        Icon(
+          connected ? Icons.wifi : Icons.wifi_off,
+          size: 16,
+          color: color,
         ),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
-        ),
-      ),
-      child: Row(
-        children: [
-          Icon(
-            connected ? Icons.wifi : Icons.wifi_off,
-            color: connected ? theme.colorScheme.primary : color,
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  state.wifi.displayName,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  connected ? 'IP ${state.wifi.ip}' : '请连接与打印机相同的 Wi-Fi 网络',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
+        const SizedBox(width: 7),
+        Expanded(
+          child: Text(
+            connected
+                ? '${state.wifi.displayName}  ·  ${state.wifi.ip}'
+                : '未连接 Wi-Fi，请连接与打印机相同的网络',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+              fontWeight: FontWeight.w500,
             ),
           ),
-          StatusDot(
-            label: connected ? '在线' : '离线',
-            color: connected ? theme.colorScheme.primary : color,
-          ),
-        ],
-      ),
+        ),
+        StatusDot(label: connected ? '在线' : '离线', color: color),
+      ],
     );
   }
 }
 
-class _DocumentTile extends StatelessWidget {
-  const _DocumentTile({
-    required this.document,
+/// 待打印内容区。
+class _ContentSection extends StatelessWidget {
+  const _ContentSection({
+    required this.state,
     required this.selected,
-    required this.onSelect,
-    required this.onDelete,
+    required this.onPickFiles,
+    required this.onPickImages,
   });
 
-  final PrintDocument document;
-  final bool selected;
-  final VoidCallback onSelect;
-  final VoidCallback onDelete;
+  final AppState state;
+  final PrintDocument? selected;
+  final VoidCallback onPickFiles;
+  final void Function({bool fromCamera}) onPickImages;
 
-  IconData get _icon => switch (document.kind) {
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final document = selected;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Text('待打印', style: theme.textTheme.titleMedium),
+            if (state.documents.isNotEmpty) ...[
+              const SizedBox(width: 6),
+              Text(
+                '${state.documents.length}',
+                style: theme.textTheme.titleMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+            const Spacer(),
+            IconButton(
+              tooltip: '添加文件',
+              onPressed: onPickFiles,
+              icon: const Icon(Icons.add_rounded),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        if (document == null)
+          SectionCard(
+            padding: const EdgeInsets.fromLTRB(18, 26, 18, 22),
+            child: Column(
+              children: [
+                Icon(
+                  Icons.description_outlined,
+                  size: 32,
+                  color: theme.colorScheme.onSurfaceVariant.withValues(
+                    alpha: 0.5,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  '还没有选择文件',
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '支持 PDF、Word、Excel、图片与纯文本',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 18),
+                Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton.icon(
+                        onPressed: onPickFiles,
+                        icon: const Icon(Icons.attach_file, size: 18),
+                        label: const Text('选文件'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => onPickImages(),
+                        icon: const Icon(
+                          Icons.photo_library_outlined,
+                          size: 18,
+                        ),
+                        label: const Text('相册'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    IconButton.outlined(
+                      tooltip: '拍照',
+                      onPressed: () => onPickImages(fromCamera: true),
+                      icon: const Icon(Icons.photo_camera_outlined, size: 20),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          )
+        else
+          SectionCard(
+            padding: const EdgeInsets.fromLTRB(16, 16, 10, 8),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 46,
+                      height: 46,
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.primaryContainer,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Icon(
+                        _iconFor(document),
+                        color: theme.colorScheme.onPrimaryContainer,
+                        size: 22,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            document.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodyLarge?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            '${document.kindLabel} · ${document.sizeLabel}',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: '移除',
+                      onPressed: () => state.removeDocument(document),
+                      icon: const Icon(Icons.close_rounded, size: 20),
+                    ),
+                  ],
+                ),
+                if (state.documents.length > 1) ...[
+                  const SizedBox(height: 4),
+                  const Divider(indent: 0, endIndent: 6),
+                  for (final item in state.documents)
+                    if (item.id != document.id)
+                      InkWell(
+                        borderRadius: BorderRadius.circular(10),
+                        onTap: () => state.selectDocument(item),
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(4, 9, 6, 9),
+                          child: Row(
+                            children: [
+                              Icon(
+                                _iconFor(item),
+                                size: 17,
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  item.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                ],
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  IconData _iconFor(PrintDocument document) => switch (document.kind) {
     DocumentKind.image => Icons.image_outlined,
     DocumentKind.pdf => Icons.picture_as_pdf_outlined,
     DocumentKind.text => Icons.article_outlined,
@@ -433,86 +475,19 @@ class _DocumentTile extends StatelessWidget {
     DocumentKind.excel => Icons.table_chart_outlined,
     DocumentKind.other => Icons.insert_drive_file_outlined,
   };
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final unsupported = PrintService().unsupportedReason(document);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
-      child: Material(
-        color: selected
-            ? theme.colorScheme.primaryContainer.withValues(alpha: 0.55)
-            : Colors.transparent,
-        borderRadius: BorderRadius.circular(14),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(14),
-          onTap: onSelect,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-            child: Row(
-              children: [
-                Icon(
-                  _icon,
-                  color: selected
-                      ? theme.colorScheme.primary
-                      : theme.colorScheme.onSurfaceVariant,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        document.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          fontWeight: selected
-                              ? FontWeight.w600
-                              : FontWeight.w400,
-                        ),
-                      ),
-                      Text(
-                        '${document.kindLabel} · ${document.sizeLabel}'
-                        '${unsupported == null ? '' : ' · 需转换格式'}',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: unsupported == null
-                              ? theme.colorScheme.onSurfaceVariant
-                              : theme.colorScheme.error,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                if (selected)
-                  Icon(
-                    Icons.check_circle,
-                    size: 20,
-                    color: theme.colorScheme.primary,
-                  ),
-                IconButton(
-                  tooltip: '移除',
-                  visualDensity: VisualDensity.compact,
-                  onPressed: onDelete,
-                  icon: const Icon(Icons.close, size: 20),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }
 
-class _PrinterCard extends StatelessWidget {
-  const _PrinterCard({required this.state, this.onOpenPrinters});
+/// 打印机 + 打印设置，合并为一张分组列表。
+class _StatusSection extends StatelessWidget {
+  const _StatusSection({
+    required this.state,
+    required this.onOpenPrinters,
+    required this.onEditSettings,
+  });
 
   final AppState state;
   final VoidCallback? onOpenPrinters;
+  final VoidCallback onEditSettings;
 
   @override
   Widget build(BuildContext context) {
@@ -520,113 +495,172 @@ class _PrinterCard extends StatelessWidget {
     final system = state.systemPrinter;
     final fallback = state.defaultPrinter;
 
-    final String title;
-    final String subtitle;
+    final String printerTitle;
+    final String printerSubtitle;
     if (system != null) {
-      title = system.name;
-      subtitle = state.canDirectPrint
-          ? '直连打印机 · ${system.url}'
-          : '系统打印机 · ${system.url}';
+      printerTitle = system.name;
+      printerSubtitle = system.url;
     } else if (fallback != null) {
-      title = fallback.name;
-      final raw = state.rawPrinter;
-      subtitle = raw?.id == fallback.id
-          ? '直连打印机 · RAW (9100) · ${raw!.addressLabel}'
-          : '${fallback.protocolLabel} · ${fallback.addressLabel}';
+      printerTitle = fallback.name;
+      printerSubtitle = '${fallback.protocolLabel} · ${fallback.addressLabel}';
     } else {
-      title = '未选择打印机';
-      subtitle = '扫描局域网打印机，或使用系统打印对话框选择。';
+      printerTitle = '选择打印机';
+      printerSubtitle = '扫描局域网打印机或使用系统打印';
     }
 
-    return SectionCard(
-      title: '打印机',
-      icon: Icons.print_outlined,
-      action: TextButton(onPressed: onOpenPrinters, child: const Text('管理')),
+    final settings = state.settings;
+    final summary = [
+      settings.paperLabel,
+      settings.orientationLabel,
+      settings.colorLabel,
+      '${settings.copies} 份',
+      settings.qualityLabel,
+    ].join(' · ');
+
+    return GroupCard(
+      children: [
+        ListRow(
+          icon: Icons.print_outlined,
+          title: printerTitle,
+          subtitle: printerSubtitle,
+          onTap: onOpenPrinters,
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (system != null)
+                IconButton(
+                  tooltip: '清除直连打印机',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => state.setSystemPrinter(null),
+                  icon: const Icon(Icons.link_off, size: 18),
+                ),
+              Icon(
+                Icons.chevron_right_rounded,
+                color: theme.colorScheme.onSurfaceVariant.withValues(
+                  alpha: 0.6,
+                ),
+              ),
+            ],
+          ),
+        ),
+        ListRow(
+          icon: Icons.tune,
+          title: '打印设置',
+          subtitle: summary,
+          onTap: onEditSettings,
+          trailing: Icon(
+            Icons.chevron_right_rounded,
+            color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// RAW 直连说明。
+class _RawNotice extends StatelessWidget {
+  const _RawNotice({required this.name});
+
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainer,
+        borderRadius: BorderRadius.circular(14),
+      ),
       child: Row(
         children: [
-          CircleAvatar(
-            radius: 22,
-            backgroundColor: theme.colorScheme.secondaryContainer,
-            child: Icon(
-              system != null ? Icons.bolt : Icons.router_outlined,
-              color: theme.colorScheme.onSecondaryContainer,
-            ),
+          Icon(
+            Icons.bolt_outlined,
+            size: 17,
+            color: theme.colorScheme.onSurfaceVariant,
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 8),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
+            child: Text(
+              '将直连 $name（RAW 9100）',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
             ),
           ),
-          if (system != null)
-            IconButton(
-              tooltip: '清除直连打印机',
-              onPressed: () => state.setSystemPrinter(null),
-              icon: const Icon(Icons.link_off),
-            ),
         ],
       ),
     );
   }
 }
 
-class _SettingsSummaryCard extends StatelessWidget {
-  const _SettingsSummaryCard({required this.state, required this.onEdit});
+/// 底部固定操作栏。
+class _ActionBar extends StatelessWidget {
+  const _ActionBar({
+    required this.busy,
+    required this.onPreview,
+    required this.onPrint,
+  });
 
-  final AppState state;
-  final VoidCallback onEdit;
+  final bool busy;
+  final VoidCallback? onPreview;
+  final VoidCallback? onPrint;
 
   @override
   Widget build(BuildContext context) {
-    final settings = state.settings;
-    final chips = <String>[
-      settings.paperLabel,
-      settings.orientationLabel,
-      settings.scaleLabel,
-      settings.colorLabel,
-      settings.duplexLabel,
-      '${settings.copies} 份',
-      settings.qualityLabel,
-    ];
-
-    return SectionCard(
-      title: '打印设置',
-      icon: Icons.tune,
-      action: TextButton(onPressed: onEdit, child: const Text('调整')),
-      child: Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          for (final label in chips)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(999),
+    final theme = Theme.of(context);
+    return Container(
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerLow,
+        border: Border(
+          top: BorderSide(
+            color: theme.colorScheme.outlineVariant.withValues(alpha: 0.8),
+          ),
+        ),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          child: Row(
+            children: [
+              OutlinedButton.icon(
+                onPressed: onPreview,
+                icon: const Icon(Icons.visibility_outlined, size: 18),
+                label: const Text('预览'),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(0, 50),
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                ),
               ),
-              child: Text(
-                label,
-                style: Theme.of(context).textTheme.labelMedium,
+              const SizedBox(width: 12),
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: onPrint,
+                  icon: busy
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Icon(Icons.print_rounded, size: 19),
+                  label: Text(busy ? '正在发送…' : '打印'),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(0, 50),
+                    textStyle: theme.textTheme.labelLarge?.copyWith(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
               ),
-            ),
-        ],
+            ],
+          ),
+        ),
       ),
     );
   }

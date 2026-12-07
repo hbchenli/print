@@ -40,55 +40,71 @@ class PrintersScreen extends StatelessWidget {
           IconButton(
             tooltip: '添加系统打印机',
             onPressed: () => _pickSystemPrinter(context),
-            icon: const Icon(Icons.add_link),
+            icon: const Icon(Icons.add_link, size: 22),
           ),
+          const SizedBox(width: 8),
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
         children: [
           _SystemPrinterCard(onPick: () => _pickSystemPrinter(context)),
           const SizedBox(height: 12),
           SectionCard(
-            title: '局域网打印机',
-            icon: Icons.wifi_tethering,
-            action: state.scanning
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : TextButton.icon(
-                    onPressed: state.startScan,
-                    icon: const Icon(Icons.radar, size: 18),
-                    label: const Text('扫描'),
-                  ),
+            padding: const EdgeInsets.fromLTRB(18, 16, 14, 16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                Row(
+                  children: [
+                    Text(
+                      '局域网打印机',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 15,
+                      ),
+                    ),
+                    const Spacer(),
+                    if (state.scanning)
+                      const Padding(
+                        padding: EdgeInsets.only(right: 8),
+                        child: SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                      )
+                    else
+                      TextButton.icon(
+                        onPressed: state.startScan,
+                        icon: const Icon(Icons.radar, size: 17),
+                        label: const Text('扫描'),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 2),
                 Text(
-                  '通过 Bonjour / mDNS 搜索同一 Wi-Fi 下的 AirPrint 和 IPP 打印机，'
-                  '扫描大约需要 8 秒。',
+                  '扫描同一 Wi-Fi 下的 AirPrint / IPP 打印机，约需 8 秒。',
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 10),
                 if (state.discoveredPrinters.isEmpty && !state.scanning)
                   EmptyState(
                     compact: true,
                     icon: Icons.search_off,
                     title: '还没有发现打印机',
-                    message: '确认手机和打印机连接到同一个 Wi-Fi 后点击「扫描」。',
+                    message: '确认手机和打印机在同一 Wi-Fi 后点击「扫描」。',
                     action: FilledButton.tonalIcon(
                       onPressed: state.startScan,
-                      icon: const Icon(Icons.radar),
+                      icon: const Icon(Icons.radar, size: 18),
                       label: const Text('开始扫描'),
                     ),
                   )
                 else if (state.discoveredPrinters.isEmpty)
                   const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 16),
+                    padding: EdgeInsets.symmetric(vertical: 18),
                     child: Center(child: Text('正在搜索附近的打印机…')),
                   )
                 else
@@ -99,29 +115,43 @@ class PrintersScreen extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           SectionCard(
-            title: '已保存',
-            icon: Icons.bookmark_outline,
-            action: Text(
-              '${state.savedPrinters.length} 台',
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-            child: state.savedPrinters.isEmpty
-                ? const EmptyState(
+            padding: const EdgeInsets.fromLTRB(18, 16, 18, 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Text(
+                      '已保存',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 15,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      '${state.savedPrinters.length}',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                if (state.savedPrinters.isEmpty)
+                  const EmptyState(
                     compact: true,
-                    icon: Icons.bookmark_add_outlined,
+                    icon: Icons.bookmark_border,
                     title: '没有保存的打印机',
-                    message: '在扫描结果中点击保存，方便下次快速找到。',
+                    message: '在扫描结果中点书签保存，下次可直接使用。',
                   )
-                : Column(
-                    children: [
-                      for (final printer in state.savedPrinters)
-                        _SavedPrinterTile(printer: printer),
-                    ],
-                  ),
+                else
+                  for (final printer in state.savedPrinters)
+                    _SavedPrinterTile(printer: printer),
+              ],
+            ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           _PlatformNote(state: state),
         ],
       ),
@@ -141,57 +171,72 @@ class _SystemPrinterCard extends StatelessWidget {
     final printer = state.systemPrinter;
 
     return SectionCard(
-      title: '系统打印机',
-      icon: Icons.devices_other,
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          Row(
+            children: [
+              Text(
+                '系统打印机',
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                  fontSize: 15,
+                ),
+              ),
+              const Spacer(),
+              if (printer != null)
+                StatusDot(
+                  label: state.canDirectPrint ? '可直连' : '系统托管',
+                  color: theme.colorScheme.primary,
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
           if (printer == null)
-            const EmptyState(
-              compact: true,
-              icon: Icons.print_disabled_outlined,
-              title: '未设置',
-              message: 'iOS 可直接调用 AirPrint 选择器；Android 打印时会打开系统打印对话框。',
+            Text(
+              'iOS 使用 AirPrint 选择器，Android 打印时会打开系统打印对话框。',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
             )
           else
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: theme.colorScheme.primaryContainer.withValues(
-                  alpha: 0.5,
-                ),
+                color: theme.colorScheme.surfaceContainer,
                 borderRadius: BorderRadius.circular(14),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              child: Row(
                 children: [
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.print,
-                        color: theme.colorScheme.primary,
-                        size: 20,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
+                  Icon(
+                    Icons.print_rounded,
+                    color: theme.colorScheme.primary,
+                    size: 20,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
                           printer.name,
-                          style: theme.textTheme.titleSmall?.copyWith(
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodyMedium?.copyWith(
                             fontWeight: FontWeight.w600,
                           ),
                         ),
-                      ),
-                      StatusDot(
-                        label: state.canDirectPrint ? '可直连' : '系统托管',
-                        color: theme.colorScheme.primary,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  SelectableText(
-                    printer.url,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
+                        const SizedBox(height: 2),
+                        Text(
+                          printer.url,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
@@ -203,13 +248,13 @@ class _SystemPrinterCard extends StatelessWidget {
               Expanded(
                 child: FilledButton.tonalIcon(
                   onPressed: onPick,
-                  icon: const Icon(Icons.add_link),
-                  label: const Text('选择打印机'),
+                  icon: const Icon(Icons.add_link, size: 18),
+                  label: Text(printer == null ? '选择打印机' : '更换打印机'),
                 ),
               ),
               if (printer != null) ...[
                 const SizedBox(width: 10),
-                OutlinedButton(
+                TextButton(
                   onPressed: () => state.setSystemPrinter(null),
                   child: const Text('清除'),
                 ),
@@ -235,26 +280,19 @@ class _DiscoveredPrinterTile extends StatelessWidget {
 
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
+      padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
       decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
+        color: theme.colorScheme.surfaceContainer,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
-        ),
       ),
       child: Row(
         children: [
-          CircleAvatar(
-            radius: 18,
-            backgroundColor: theme.colorScheme.secondaryContainer,
-            child: Icon(
-              Icons.print_outlined,
-              size: 18,
-              color: theme.colorScheme.onSecondaryContainer,
-            ),
+          Icon(
+            Icons.print_outlined,
+            size: 19,
+            color: theme.colorScheme.onSurfaceVariant,
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -280,14 +318,16 @@ class _DiscoveredPrinterTile extends StatelessWidget {
           ),
           IconButton(
             tooltip: saved ? '已保存' : '保存',
+            visualDensity: VisualDensity.compact,
             onPressed: saved ? null : () => state.savePrinter(printer),
             icon: Icon(
               saved ? Icons.bookmark : Icons.bookmark_border,
-              size: 20,
+              size: 19,
             ),
           ),
           PopupMenuButton<String>(
             tooltip: '更多',
+            icon: const Icon(Icons.more_horiz, size: 20),
             onSelected: (value) async {
               if (value == 'use') {
                 try {
@@ -330,30 +370,62 @@ class _SavedPrinterTile extends StatelessWidget {
     final theme = Theme.of(context);
     final isDefault = state.defaultPrinterId == printer.id;
 
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: Icon(
-        Icons.print_outlined,
-        color: theme.colorScheme.onSurfaceVariant,
-      ),
-      title: Text(printer.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: Text(
-        '${printer.protocolLabel} · ${printer.addressLabel}'
-        '${isDefault ? ' · 默认' : ''}',
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      ),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
         children: [
+          Icon(
+            Icons.print_outlined,
+            size: 19,
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        printer.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                    if (isDefault) ...[
+                      const SizedBox(width: 6),
+                      Tag(label: '默认', tone: theme.colorScheme.primary),
+                    ],
+                  ],
+                ),
+                Text(
+                  '${printer.protocolLabel} · ${printer.addressLabel}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
           IconButton(
             tooltip: isDefault ? '取消默认' : '设为默认',
-            onPressed: () =>
-                state.setDefaultPrinter(isDefault ? null : printer),
-            icon: Icon(isDefault ? Icons.star : Icons.star_border, size: 20),
+            visualDensity: VisualDensity.compact,
+            onPressed: () => state.setDefaultPrinter(isDefault ? null : printer),
+            icon: Icon(
+              isDefault ? Icons.star_rounded : Icons.star_border_rounded,
+              size: 20,
+              color: isDefault ? theme.colorScheme.primary : null,
+            ),
           ),
           IconButton(
             tooltip: '移除',
+            visualDensity: VisualDensity.compact,
             onPressed: () => state.removePrinter(printer),
             icon: const Icon(Icons.delete_outline, size: 20),
           ),
@@ -372,40 +444,31 @@ class _PlatformNote extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final info = state.capabilities;
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.6),
-        borderRadius: BorderRadius.circular(16),
-      ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Icon(
-                Icons.info_outline,
-                size: 18,
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-              const SizedBox(width: 8),
-              Text('当前平台能力', style: theme.textTheme.labelLarge),
-            ],
+          Text(
+            '当前平台能力',
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+              fontWeight: FontWeight.w600,
+            ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           Text(
             info == null
                 ? '正在读取…'
-                : '打印：${info.canPrint ? '支持' : '不支持'}'
-                      '　直连打印：${info.directPrint ? '支持' : '不支持'}',
+                : '打印：${info.canPrint ? '支持' : '不支持'} · '
+                      '直连：${info.directPrint ? '支持' : '不支持'}',
             style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 2),
           Text(
-            'iOS 通过 AirPrint 打印；Android 通过系统打印服务（IPP / Mopria）。'
-            '直连打印仅在 iOS 上可用，Android 会使用系统打印对话框。',
+            'iOS 通过 AirPrint 打印；Android 通过系统打印服务（IPP / Mopria）。',
             style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),

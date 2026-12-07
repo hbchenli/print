@@ -15,8 +15,7 @@ enum _DocumentFilter {
   pdf('PDF'),
   word('Word'),
   excel('Excel'),
-  text('文本'),
-  other('其他');
+  text('文本');
 
   const _DocumentFilter(this.label);
 
@@ -30,7 +29,6 @@ enum _DocumentFilter {
       _DocumentFilter.word => document.kind == DocumentKind.word,
       _DocumentFilter.excel => document.kind == DocumentKind.excel,
       _DocumentFilter.text => document.kind == DocumentKind.text,
-      _DocumentFilter.other => document.kind == DocumentKind.other,
     };
   }
 }
@@ -95,25 +93,24 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
           IconButton(
             tooltip: '添加文件',
             onPressed: _pickFiles,
-            icon: const Icon(Icons.attach_file),
+            icon: const Icon(Icons.add_rounded),
           ),
+          const SizedBox(width: 8),
         ],
       ),
       body: Column(
         children: [
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-            child: Row(
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
               children: [
                 for (final filter in _DocumentFilter.values)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: FilterChip(
-                      label: Text(filter.label),
-                      selected: _filter == filter,
-                      onSelected: (_) => setState(() => _filter = filter),
-                    ),
+                  ChoiceChip(
+                    label: Text(filter.label),
+                    selected: _filter == filter,
+                    onSelected: (_) => setState(() => _filter = filter),
                   ),
               ],
             ),
@@ -135,17 +132,23 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                           children: [
                             FilledButton.icon(
                               onPressed: _pickFiles,
-                              icon: const Icon(Icons.attach_file),
+                              icon: const Icon(Icons.attach_file, size: 18),
                               label: const Text('选择文件'),
                             ),
                             FilledButton.tonalIcon(
                               onPressed: () => _pickImages(),
-                              icon: const Icon(Icons.photo_library_outlined),
+                              icon: const Icon(
+                                Icons.photo_library_outlined,
+                                size: 18,
+                              ),
                               label: const Text('选择图片'),
                             ),
                             OutlinedButton.icon(
                               onPressed: () => _pickImages(fromCamera: true),
-                              icon: const Icon(Icons.photo_camera_outlined),
+                              icon: const Icon(
+                                Icons.photo_camera_outlined,
+                                size: 18,
+                              ),
                               label: const Text('拍照'),
                             ),
                           ],
@@ -154,63 +157,65 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                     ],
                   )
                 : documents.isEmpty
-                    ? ListView(
-                        padding: const EdgeInsets.all(16),
-                        children: [
-                          EmptyState(
-                            icon: Icons.filter_alt_off_outlined,
-                            title: '没有${_filter.label}类型的文件',
-                            message: '切换到「全部」查看其他文件。',
-                          ),
-                        ],
-                      )
-                    : ListView.separated(
-                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
-                        itemCount: documents.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 8),
-                        itemBuilder: (context, index) {
-                          final document = documents[index];
-                          return _DocumentCard(
-                            document: document,
-                            selected: state.activeDocument?.id == document.id,
-                            onSelect: () => state.selectDocument(document),
-                            onPreview: () => _open(context, document),
-                            onDelete: () => _confirmDelete(context, document),
-                          );
-                        },
+                ? ListView(
+                    padding: const EdgeInsets.all(16),
+                    children: [
+                      EmptyState(
+                        icon: Icons.filter_alt_off_outlined,
+                        title: '没有${_filter.label}类型的文件',
+                        message: '切换到「全部」查看其他文件。',
                       ),
+                    ],
+                  )
+                : ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
+                    itemCount: documents.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 8),
+                    itemBuilder: (context, index) {
+                      final document = documents[index];
+                      return _DocumentCard(
+                        document: document,
+                        selected: state.activeDocument?.id == document.id,
+                        onSelect: () => state.selectDocument(document),
+                        onPreview: () => _open(context, document),
+                        onDelete: () => _confirmDelete(context, document),
+                      );
+                    },
+                  ),
           ),
           if (state.documents.isNotEmpty)
-            SafeArea(
-              top: false,
-              child: Container(
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.surfaceContainerLow,
-                  border: Border(
-                    top: BorderSide(
-                      color: theme.colorScheme.outlineVariant.withValues(
-                        alpha: 0.4,
-                      ),
+            Container(
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surfaceContainerLow,
+                border: Border(
+                  top: BorderSide(
+                    color: theme.colorScheme.outlineVariant.withValues(
+                      alpha: 0.8,
                     ),
                   ),
                 ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        '共 ${state.documents.length} 个文件',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
+              ),
+              child: SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '共 ${state.documents.length} 个文件',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
                         ),
                       ),
-                    ),
-                    TextButton.icon(
-                      onPressed: _pickFiles,
-                      icon: const Icon(Icons.attach_file, size: 18),
-                      label: const Text('添加'),
-                    ),
-                  ],
+                      TextButton.icon(
+                        onPressed: _pickFiles,
+                        icon: const Icon(Icons.add_rounded, size: 18),
+                        label: const Text('添加'),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -261,13 +266,13 @@ class _DocumentCard extends StatelessWidget {
   final VoidCallback onDelete;
 
   IconData get _icon => switch (document.kind) {
-        DocumentKind.image => Icons.image_outlined,
-        DocumentKind.pdf => Icons.picture_as_pdf_outlined,
-        DocumentKind.text => Icons.article_outlined,
-        DocumentKind.word => Icons.description_outlined,
-        DocumentKind.excel => Icons.table_chart_outlined,
-        DocumentKind.other => Icons.insert_drive_file_outlined,
-      };
+    DocumentKind.image => Icons.image_outlined,
+    DocumentKind.pdf => Icons.picture_as_pdf_outlined,
+    DocumentKind.text => Icons.article_outlined,
+    DocumentKind.word => Icons.description_outlined,
+    DocumentKind.excel => Icons.table_chart_outlined,
+    DocumentKind.other => Icons.insert_drive_file_outlined,
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -281,32 +286,35 @@ class _DocumentCard extends StatelessWidget {
     final statusSuffix = !exists
         ? ' · 文件已丢失'
         : unsupported != null
-            ? ' · 需转换格式'
-            : '';
+        ? ' · 需转换格式'
+        : '';
 
     return Material(
-      color: theme.colorScheme.surfaceContainerLow,
-      borderRadius: BorderRadius.circular(18),
+      color: selected
+          ? theme.colorScheme.primaryContainer.withValues(alpha: 0.5)
+          : theme.colorScheme.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(16),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
-        borderRadius: BorderRadius.circular(18),
         onTap: onSelect,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
+          padding: const EdgeInsets.fromLTRB(14, 12, 4, 12),
           child: Row(
             children: [
               Container(
-                width: 44,
-                height: 44,
+                width: 42,
+                height: 42,
                 decoration: BoxDecoration(
                   color: selected
-                      ? theme.colorScheme.primaryContainer
-                      : theme.colorScheme.surfaceContainerHighest,
+                      ? theme.colorScheme.primary.withValues(alpha: 0.16)
+                      : theme.colorScheme.surfaceContainer,
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(
                   _icon,
+                  size: 21,
                   color: selected
-                      ? theme.colorScheme.onPrimaryContainer
+                      ? theme.colorScheme.primary
                       : theme.colorScheme.onSurfaceVariant,
                 ),
               ),
@@ -319,13 +327,15 @@ class _DocumentCard extends StatelessWidget {
                       document.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodyMedium?.copyWith(
+                      style: theme.textTheme.bodyLarge?.copyWith(
                         fontWeight: FontWeight.w600,
                       ),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       '${document.kindLabel} · ${document.sizeLabel}$statusSuffix',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: statusColor,
                       ),
@@ -333,15 +343,26 @@ class _DocumentCard extends StatelessWidget {
                   ],
                 ),
               ),
+              if (selected)
+                Padding(
+                  padding: const EdgeInsets.only(right: 2),
+                  child: Icon(
+                    Icons.check_circle_rounded,
+                    size: 19,
+                    color: theme.colorScheme.primary,
+                  ),
+                ),
               IconButton(
                 tooltip: unsupported ?? '预览',
+                visualDensity: VisualDensity.compact,
                 onPressed: blocked ? null : onPreview,
-                icon: const Icon(Icons.visibility_outlined, size: 20),
+                icon: const Icon(Icons.visibility_outlined, size: 19),
               ),
               IconButton(
                 tooltip: '移除',
+                visualDensity: VisualDensity.compact,
                 onPressed: onDelete,
-                icon: const Icon(Icons.delete_outline, size: 20),
+                icon: const Icon(Icons.delete_outline, size: 19),
               ),
             ],
           ),

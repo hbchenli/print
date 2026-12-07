@@ -134,49 +134,53 @@ class _PrintPreviewScreenState extends State<PrintPreviewScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          widget.document.name,
+          '预览',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
         actions: [
           IconButton(
-            tooltip: '重新生成',
-            onPressed: _loading ? null : _build,
-            icon: const Icon(Icons.refresh),
-          ),
-          IconButton(
             tooltip: '分享 PDF',
             onPressed: _loading ? null : _share,
-            icon: const Icon(Icons.ios_share),
+            icon: const Icon(Icons.ios_share, size: 21),
           ),
+          const SizedBox(width: 8),
         ],
       ),
       body: Column(
         children: [
-          if (_printing) const LinearProgressIndicator(minHeight: 2),
+          if (_printing) const LinearProgressIndicator(),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 6,
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _MetaChip(label: settings.paperLabel, icon: Icons.crop_free),
-                _MetaChip(
-                  label: settings.orientationLabel,
-                  icon: Icons.screen_rotation_alt,
+                Text(
+                  widget.document.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
-                _MetaChip(label: settings.scaleLabel, icon: Icons.zoom_out_map),
-                _MetaChip(
-                  label: settings.colorLabel,
-                  icon: Icons.palette_outlined,
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    Tag(label: settings.paperLabel),
+                    Tag(label: settings.orientationLabel),
+                    Tag(label: settings.colorLabel),
+                    Tag(label: '${settings.copies} 份'),
+                  ],
                 ),
               ],
             ),
           ),
           Expanded(child: _buildBody(theme)),
-          if (_pages.isNotEmpty)
+          if (_pages.length > 1)
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
@@ -187,9 +191,15 @@ class _PrintPreviewScreenState extends State<PrintPreviewScreen> {
                             curve: Curves.easeOut,
                           )
                         : null,
-                    icon: const Icon(Icons.chevron_left),
+                    icon: const Icon(Icons.chevron_left_rounded),
                   ),
-                  Text('${_page + 1} / ${_pages.length}'),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: Text(
+                      '${_page + 1} / ${_pages.length}',
+                      style: theme.textTheme.labelLarge,
+                    ),
+                  ),
                   IconButton(
                     onPressed: _page < _pages.length - 1
                         ? () => _pageController.nextPage(
@@ -197,35 +207,60 @@ class _PrintPreviewScreenState extends State<PrintPreviewScreen> {
                             curve: Curves.easeOut,
                           )
                         : null,
-                    icon: const Icon(Icons.chevron_right),
+                    icon: const Icon(Icons.chevron_right_rounded),
                   ),
                 ],
               ),
             ),
-          SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: _build,
-                      icon: const Icon(Icons.tune),
-                      label: const Text('刷新预览'),
-                    ),
+          Container(
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surfaceContainerLow,
+              border: Border(
+                top: BorderSide(
+                  color: theme.colorScheme.outlineVariant.withValues(
+                    alpha: 0.8,
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: FilledButton.icon(
-                      onPressed: _loading || _printing || _bytes == null
-                          ? null
-                          : _print,
-                      icon: const Icon(Icons.print),
-                      label: const Text('打印'),
+                ),
+              ),
+            ),
+            child: SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                child: Row(
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: _loading ? null : _build,
+                      icon: const Icon(Icons.refresh_rounded, size: 18),
+                      label: const Text('刷新'),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 50),
+                      ),
                     ),
-                  ),
-                ],
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: FilledButton.icon(
+                        onPressed: _loading || _printing || _bytes == null
+                            ? null
+                            : _print,
+                        icon: _printing
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Icon(Icons.print_rounded, size: 19),
+                        label: Text(_printing ? '正在发送…' : '打印'),
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(0, 50),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -241,7 +276,7 @@ class _PrintPreviewScreenState extends State<PrintPreviewScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             CircularProgressIndicator(),
-            SizedBox(height: 12),
+            SizedBox(height: 14),
             Text('正在生成预览…'),
           ],
         ),
@@ -275,7 +310,7 @@ class _PrintPreviewScreenState extends State<PrintPreviewScreen> {
             message: 'PDF 已生成，可以直接打印或分享。',
             action: FilledButton.tonalIcon(
               onPressed: _share,
-              icon: const Icon(Icons.ios_share),
+              icon: const Icon(Icons.ios_share, size: 18),
               label: const Text('分享 PDF'),
             ),
           ),
@@ -284,7 +319,7 @@ class _PrintPreviewScreenState extends State<PrintPreviewScreen> {
     }
 
     return Container(
-      color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
+      color: theme.colorScheme.surfaceContainer,
       child: PageView.builder(
         controller: _pageController,
         itemCount: _pages.length,
@@ -293,45 +328,29 @@ class _PrintPreviewScreenState extends State<PrintPreviewScreen> {
           return Padding(
             padding: const EdgeInsets.all(16),
             child: Center(
-              child: Card(
-                elevation: 3,
-                clipBehavior: Clip.antiAlias,
-                child: Image.memory(
-                  _pages[index],
-                  fit: BoxFit.contain,
-                  gaplessPlayback: true,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(6),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.12),
+                      blurRadius: 18,
+                      offset: const Offset(0, 6),
+                    ),
+                  ],
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: Image.memory(
+                    _pages[index],
+                    fit: BoxFit.contain,
+                    gaplessPlayback: true,
+                  ),
                 ),
               ),
             ),
           );
         },
-      ),
-    );
-  }
-}
-
-class _MetaChip extends StatelessWidget {
-  const _MetaChip({required this.label, required this.icon});
-
-  final String label;
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 14, color: theme.colorScheme.onSurfaceVariant),
-          const SizedBox(width: 5),
-          Text(label, style: theme.textTheme.labelMedium),
-        ],
       ),
     );
   }
