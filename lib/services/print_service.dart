@@ -8,6 +8,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 
 import '../models/office_content.dart';
+import 'office_image_widget.dart';
 import '../models/print_document.dart';
 import '../models/print_settings.dart';
 import 'office_parser.dart';
@@ -17,6 +18,14 @@ import 'office_parser.dart';
 /// 打印链路基于 `printing` 插件：
 /// - iOS 使用 AirPrint（UIPrintInteractionController）
 /// - Android 使用系统 Print Framework（IPP / Mopria 打印服务）
+/// 去掉题号分隔符（如「1． 」「2. 」「3、」）后面的空格。
+///
+/// pdf 的 CJK 断行会把「数字 + 标点 + 空格」当成一个不可断的短行，
+/// 导致题号独占一行、正文被挤到下一行。去掉这个空格后题号与正文同行，
+/// 且全角标点本身自带间距，视觉上仍然清晰。只处理段落开头，不影响正文空格。
+String normalizeNumberPrefix(String text) =>
+    text.replaceFirstMapped(RegExp(r'^(\s*\d+\s*[．.、])\s+'), (m) => m.group(1)!);
+
 class PrintService {
   static Future<pw.Font?>? _cjkFontFuture;
 
@@ -45,16 +54,16 @@ class PrintService {
   }
 
   /// 文档无法在应用内转换时的原因说明。
+  ///
+  /// .docx/.xlsx 由内置 OfficeParser 直接渲染，始终可打印；
+  /// 旧版二进制 .doc/.xls/.ppt/.pptx 依赖 LibreOffice 离线转换，失败时提示。
   String? unsupportedReason(PrintDocument document) {
     final lower = document.name.toLowerCase();
-    if (lower.endsWith('.doc')) {
-      return '旧版 .doc 无法直接解析，请在 Word 中另存为 .docx 后重试。';
-    }
-    if (lower.endsWith('.xls')) {
-      return '旧版 .xls 无法直接解析，请在 Excel 中另存为 .xlsx 后重试。';
-    }
-    if (lower.endsWith('.pptx') || lower.endsWith('.ppt')) {
-      return '暂不支持演示文稿，请导出为 PDF 后打印。';
+    if (lower.endsWith('.doc') ||
+        lower.endsWith('.xls') ||
+        lower.endsWith('.ppt') ||
+        lower.endsWith('.pptx')) {
+      return '该 Office 文件未能自动转换，请确认文件未加密或已损坏后重试。';
     }
     if (document.kind == DocumentKind.other) {
       return '暂不支持该文件格式，请转换为 PDF 或图片后打印。';
@@ -100,9 +109,7 @@ class PrintService {
         ),
         build: (context) {
           if (image == null) {
-            return pw.Center(
-              child: pw.Text('无法解析该文件格式，请尝试转换为 PDF 或图片后再打印。'),
-            );
+            return pw.Center(child: pw.Text('无法解析该文件格式，请尝试转换为 PDF 或图片后再打印。'));
           }
           final fit = switch (settings.scaleMode) {
             ScaleMode.fit => pw.BoxFit.contain,
@@ -147,6 +154,7 @@ class PrintService {
       settings: settings,
       blocks: content.blocks,
       title: content.title ?? document.name,
+      showPageNumber: true,
     );
   }
 
@@ -169,8 +177,8 @@ class PrintService {
     );
     final effective =
         settings.orientation == PageOrientation.portrait && columns > 6
-            ? settings.copyWith(orientation: PageOrientation.landscape)
-            : settings;
+        ? settings.copyWith(orientation: PageOrientation.landscape)
+        : settings;
 
     final theme = await _cjkTheme();
     final pdf = pw.Document(compress: true);
@@ -199,10 +207,7 @@ class PrintService {
           build: (context) => [
             pw.Text(
               sheet.name,
-              style: pw.TextStyle(
-                fontSize: 16,
-                fontWeight: pw.FontWeight.bold,
-              ),
+              style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold),
             ),
             pw.SizedBox(height: 8),
             _sheetTable(sheet),
@@ -230,13 +235,13 @@ class PrintService {
     final fontSize = columnCount > 12
         ? 6.0
         : columnCount > 8
-            ? 7.0
-            : 8.0;
+        ? 7.0
+        : 8.0;
 
     List<String> normalize(List<String> row) => [
-          for (var i = 0; i < columnCount; i++)
-            i < row.length && row[i].isNotEmpty ? row[i] : ' ',
-        ];
+      for (var i = 0; i < columnCount; i++)
+        i < row.length && row[i].isNotEmpty ? row[i] : ' ',
+    ];
 
     final usesHeader = sheet.rows.length > 1;
     final header = usesHeader ? normalize(sheet.rows.first) : null;
@@ -245,12 +250,10 @@ class PrintService {
     return pw.TableHelper.fromTextArray(
       headers: header,
       data: [for (final row in body) normalize(row)],
-      border: pw.TableBorder.all(
-        color: PdfColors.grey400,
-        width: 0.5,
-      ),
-      headerDecoration:
-          usesHeader ? const pw.BoxDecoration(color: PdfColors.grey300) : null,
+      border: pw.TableBorder.all(color: PdfColors.grey400, width: 0.5),
+      headerDecoration: usesHeader
+          ? const pw.BoxDecoration(color: PdfColors.grey300)
+          : null,
       headerStyle: pw.TextStyle(
         fontSize: fontSize,
         fontWeight: pw.FontWeight.bold,
@@ -282,9 +285,7 @@ class PrintService {
     }
 
     // 限制单列权重，保证窄列不会被压到不可读。
-    final clamped = [
-      for (final weight in weights) weight.clamp(3.0, 24.0),
-    ];
+    final clamped = [for (final weight in weights) weight.clamp(3.0, 24.0)];
     final total = clamped.fold<double>(0, (sum, value) => sum + value);
 
     return {
@@ -301,9 +302,13 @@ class PrintService {
     required PrintSettings settings,
     required List<OfficeBlock> blocks,
     String? title,
+    bool showPageNumber = false,
   }) async {
     final theme = await _cjkTheme();
     final pdf = pw.Document(compress: true, title: title);
+    final mathFont = pw.Font.ttf(
+      await rootBundle.load('assets/fonts/DejaVuMathTeXGyre.ttf'),
+    );
     final margin = pw.EdgeInsets.fromLTRB(
       settings.marginLeftMm * PdfPageFormat.mm,
       settings.marginTopMm * PdfPageFormat.mm,
@@ -316,6 +321,16 @@ class PrintService {
         pageFormat: settings.pageFormat,
         theme: theme,
         margin: margin,
+        footer: showPageNumber
+            ? (context) => pw.Container(
+                alignment: pw.Alignment.center,
+                padding: const pw.EdgeInsets.only(top: 4),
+                child: pw.Text(
+                  '第 ${context.pageNumber} 页',
+                  style: const pw.TextStyle(fontSize: 10.5, color: PdfColors.grey700),
+                ),
+              )
+            : null,
         build: (context) {
           final widgets = <pw.Widget>[];
           var number = 0;
@@ -325,11 +340,12 @@ class PrintService {
                 number = paragraph.numbered ? number + 1 : 0;
                 final widget = _paragraphWidget(
                   paragraph,
+                  mathFont: mathFont,
                   number: paragraph.numbered ? number : null,
                 );
                 if (widget != null) widgets.add(widget);
               case OfficeTableBlock(:final table):
-                widgets.add(_wordTable(table));
+                widgets.add(_wordTable(table, mathFont));
                 widgets.add(pw.SizedBox(height: 10));
             }
           }
@@ -344,7 +360,11 @@ class PrintService {
     return pdf.save();
   }
 
-  pw.Widget? _paragraphWidget(OfficeParagraph paragraph, {int? number}) {
+  pw.Widget? _paragraphWidget(
+    OfficeParagraph paragraph, {
+    int? number,
+    required pw.Font mathFont,
+  }) {
     if (paragraph.isBlank) return pw.SizedBox(height: 6);
 
     final baseSize = switch (paragraph.style) {
@@ -358,54 +378,165 @@ class PrintService {
 
     final spans = <pw.InlineSpan>[];
     if (paragraph.bullet) {
-      spans.add(pw.TextSpan(text: '•  ', style: pw.TextStyle(fontSize: baseSize)));
-    } else if (paragraph.numbered) {
-      // 编号列表按连续段落递增，和 Word 中看到的序号一致。
       spans.add(
         pw.TextSpan(
-          text: '${number ?? 1}.  ',
+          text: '•\u00A0\u00A0',
+          style: pw.TextStyle(fontSize: baseSize),
+        ),
+      );
+    } else if (paragraph.numbered) {
+      // 编号列表按连续段落递增，和 Word 中看到的序号一致。
+      // 用不换行空格，确保序号和标题文字始终在同一行。
+      spans.add(
+        pw.TextSpan(
+          text: '${number ?? 1}.\u00A0\u00A0',
           style: pw.TextStyle(fontSize: baseSize),
         ),
       );
     }
 
-    for (final span in paragraph.spans) {
+    // 将样式相同的连续文本 span 合并成一个 TextSpan。
+    // pdf 的断行器会在 TextSpan 边界处应用 CJK 标点规则：例如题号「1」和正文
+    // 「． 印尼…」是两个 span，正文以全角句号开头，断行器会把整段推到下一行，
+    // 导致题号独占一行。合并后它们成为连续文本，排版恢复正常。
+    String? pendingText;
+    double? pendingSize;
+    bool? pendingBold;
+    pw.FontStyle? pendingFontStyle;
+    pw.TextDecoration? pendingDecoration;
+    void flushPending() {
+      if (pendingText == null) return;
       spans.add(
         pw.TextSpan(
-          text: span.text,
+          text: normalizeNumberPrefix(pendingText!),
           style: pw.TextStyle(
-            fontSize: span.fontSize ?? baseSize,
-            fontWeight: (bold || span.bold) ? pw.FontWeight.bold : null,
-            fontStyle: span.italic ? pw.FontStyle.italic : null,
-            decoration: span.underline ? pw.TextDecoration.underline : null,
-            lineSpacing: 3,
+            fontSize: pendingSize,
+            fontWeight: pendingBold == true ? pw.FontWeight.bold : null,
+            fontStyle: pendingFontStyle,
+            decoration: pendingDecoration,
           ),
         ),
       );
+      pendingText = null;
+      pendingSize = null;
+      pendingBold = null;
+      pendingFontStyle = null;
+      pendingDecoration = null;
     }
+
+    for (final span in paragraph.spans) {
+      if (span.image case final image?) {
+        flushPending();
+        spans.add(
+          pw.WidgetSpan(
+            child: pw.Builder(
+              builder: (context) => officeImageWidget(
+                image,
+                mathFont,
+                pw.Theme.of(context).defaultTextStyle.font!,
+              ),
+            ),
+            baseline: image.baseline,
+          ),
+        );
+        continue;
+      }
+      final size = span.fontSize ?? baseSize;
+      final isBold = bold || span.bold;
+      final fontStyle = span.italic ? pw.FontStyle.italic : null;
+      final decoration = span.underline ? pw.TextDecoration.underline : null;
+      if (pendingText != null &&
+          size == pendingSize &&
+          isBold == pendingBold &&
+          fontStyle == pendingFontStyle &&
+          decoration == pendingDecoration) {
+        pendingText = '$pendingText${span.text}';
+      } else {
+        flushPending();
+        pendingText = span.text;
+        pendingSize = size;
+        pendingBold = isBold;
+        pendingFontStyle = fontStyle;
+        pendingDecoration = decoration;
+      }
+    }
+    flushPending();
+
+    final alignment = switch (paragraph.alignment) {
+      OfficeAlignment.center => pw.TextAlign.center,
+      OfficeAlignment.right => pw.TextAlign.right,
+      OfficeAlignment.justify => pw.TextAlign.justify,
+      OfficeAlignment.left => pw.TextAlign.left,
+    };
+
+    // 左缩进取「首行位置」= left - hanging：
+    // 题干（left=18, hanging=18）→ 0，序号顶格；
+    // 选项（left=18, hanging=0）→ 18pt，整体缩进。这与原文视觉一致。
+    final firstLineIndent =
+        (paragraph.leftIndentPt - paragraph.hangingIndentPt).clamp(0, 200).toDouble();
 
     return pw.Padding(
       padding: pw.EdgeInsets.only(
-        left: (paragraph.bullet || paragraph.numbered) ? 14 : 0,
+        left: firstLineIndent + (paragraph.bullet || paragraph.numbered ? 14 : 0),
         bottom: paragraph.style == OfficeParagraphStyle.normal ? 4 : 8,
         top: paragraph.style == OfficeParagraphStyle.normal ? 0 : 6,
       ),
-      child: pw.RichText(text: pw.TextSpan(children: spans)),
+      // RichText 默认按内容宽度布局，textAlign 不会生效；撑满宽度后
+      // 居中/右对齐才会真正起作用（例如文档的主标题是居中的）。
+      child: pw.SizedBox(
+        width: double.infinity,
+        child: pw.RichText(
+          textAlign: alignment,
+          text: pw.TextSpan(children: spans),
+        ),
+      ),
     );
   }
 
-  pw.Widget _wordTable(OfficeTable table) {
+  pw.Widget _wordTable(OfficeTable table, pw.Font mathFont) {
     final columnCount = table.columnCount;
     if (columnCount == 0) return pw.SizedBox();
+
+    final rows = table.paragraphs;
+    if (rows != null &&
+        rows.any(
+          (row) => row.any(
+            (cell) => cell.any((p) => p.spans.any((s) => s.image != null)),
+          ),
+        )) {
+      return pw.Table(
+        border: pw.TableBorder.all(color: PdfColors.grey400, width: 0.5),
+        children: [
+          for (final row in rows)
+            pw.TableRow(
+              children: [
+                for (var i = 0; i < columnCount; i++)
+                  pw.Padding(
+                    padding: const pw.EdgeInsets.all(3),
+                    child: pw.Column(
+                      crossAxisAlignment: pw.CrossAxisAlignment.start,
+                      children: [
+                        if (i < row.length)
+                          for (final paragraph in row[i])
+                            _paragraphWidget(paragraph, mathFont: mathFont) ??
+                                pw.SizedBox(),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+        ],
+      );
+    }
 
     final fontSize = columnCount > 8 ? 7.0 : 8.5;
     final header = table.rows.first;
     final body = table.rows.skip(1).toList();
 
     List<String> normalize(List<String?> row) => [
-          for (var i = 0; i < columnCount; i++)
-            i < row.length && (row[i] ?? '').isNotEmpty ? row[i]! : ' ',
-        ];
+      for (var i = 0; i < columnCount; i++)
+        i < row.length && (row[i] ?? '').isNotEmpty ? row[i]! : ' ',
+    ];
 
     final weights = List<double>.filled(columnCount, 0);
     for (final row in table.rows) {
@@ -464,10 +595,7 @@ class PrintService {
           children: [
             pw.Text(
               '打印测试页',
-              style: pw.TextStyle(
-                fontSize: 26,
-                fontWeight: pw.FontWeight.bold,
-              ),
+              style: pw.TextStyle(fontSize: 26, fontWeight: pw.FontWeight.bold),
             ),
             pw.SizedBox(height: 8),
             pw.Text('如果你能看到这一页，说明打印机连接正常。'),
@@ -490,18 +618,29 @@ class PrintService {
   ///
   /// 传入 [printer] 且 [direct] 为 true 时，在支持直连打印的平台
   /// （目前主要是 iOS）上跳过系统对话框直接打印。
+  ///
+  /// [onlyPages] 为 1 基页码白名单（手动双面时只打奇数页或偶数页），
+  /// 传 null 表示按完整设置打印。
   Future<bool> print({
     required PrintDocument document,
     required PrintSettings settings,
     Printer? printer,
     bool direct = false,
+    List<int>? onlyPages,
   }) async {
-    final bytes = await buildPdf(document, settings);
+    var bytes = await buildPdf(document, settings);
+    if (onlyPages != null) {
+      bytes = await selectPages(bytes, onlyPages);
+    }
+
+    final name = onlyPages == null
+        ? document.name
+        : '${document.name}（第 ${onlyPages.join('、')} 页）';
 
     if (direct && printer != null) {
       return await Printing.directPrintPdf(
         printer: printer,
-        name: document.name,
+        name: name,
         format: settings.pageFormat,
         dynamicLayout: false,
         onLayout: (_) => bytes,
@@ -509,11 +648,36 @@ class PrintService {
     }
 
     return Printing.layoutPdf(
-      name: document.name,
+      name: name,
       format: settings.pageFormat,
       dynamicLayout: false,
       onLayout: (_) => bytes,
     );
+  }
+
+  /// 从 PDF 中挑出指定页（1 基）重新合成一份 PDF。
+  ///
+  /// 用原生栅格化成图片再排版，避免自己改 PDF 页面树；中文由原生渲染，不会缺字。
+  /// 输出页尺寸沿用原始纸张，手动双面翻面后能对齐。
+  Future<Uint8List> selectPages(Uint8List pdf, List<int> pages) async {
+    final zeroBased = pages.map((page) => page - 1).where((page) => page >= 0).toList();
+    if (zeroBased.isEmpty) return pdf;
+    final theme = await _cjkTheme();
+    final output = pw.Document(compress: true);
+    await for (final raster in Printing.raster(pdf, pages: zeroBased, dpi: 200)) {
+      final image = pw.MemoryImage(await raster.toPng());
+      final width = raster.width / 200 * 72.0;
+      final height = raster.height / 200 * 72.0;
+      output.addPage(
+        pw.Page(
+          pageFormat: PdfPageFormat(width, height),
+          theme: theme,
+          margin: pw.EdgeInsets.zero,
+          build: (_) => pw.Image(image, width: width, height: height),
+        ),
+      );
+    }
+    return output.save();
   }
 
   Future<bool> printTest({

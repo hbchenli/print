@@ -194,12 +194,12 @@ class WifiPrintApp extends StatelessWidget {
           ),
           backgroundColor: WidgetStateProperty.resolveWith((states) {
             return states.contains(WidgetState.selected)
-                ? brand.withValues(alpha: dark ? 0.30 : 0.12)
+                ? scheme.primary
                 : scheme.surfaceContainer;
           }),
           foregroundColor: WidgetStateProperty.resolveWith((states) {
             return states.contains(WidgetState.selected)
-                ? scheme.primary
+                ? scheme.onPrimary
                 : scheme.onSurfaceVariant;
           }),
           side: WidgetStatePropertyAll(

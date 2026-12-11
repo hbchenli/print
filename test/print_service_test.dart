@@ -37,10 +37,7 @@ void main() {
   }
 
   test('文本生成 PDF 且包含中文字体', () async {
-    final doc = await writeFile(
-      'note.txt',
-      utf8.encode('打印测试\n第二行，含中文。'),
-    );
+    final doc = await writeFile('note.txt', utf8.encode('打印测试\n第二行，含中文。'));
     final settings = PrintSettings(copies: 2, colorMode: ColorMode.grayscale);
     final bytes = await service.buildPdf(doc, settings);
 
@@ -115,15 +112,15 @@ void main() {
     expect(service.unsupportedReason(doc), isNull);
   });
 
-  test('旧版 Office 格式给出转换提示', () async {
+  test('旧版 Office 格式转换失败时给出明确提示', () async {
     final doc = await writeFile('legacy.doc', [0x00]);
-    expect(service.unsupportedReason(doc), contains('.docx'));
+    expect(service.unsupportedReason(doc), contains('自动转换'));
 
     final xls = await writeFile('legacy.xls', [0x00]);
-    expect(service.unsupportedReason(xls), contains('.xlsx'));
+    expect(service.unsupportedReason(xls), contains('自动转换'));
 
     final ppt = await writeFile('deck.pptx', [0x00]);
-    expect(service.unsupportedReason(ppt), contains('PDF'));
+    expect(service.unsupportedReason(ppt), contains('自动转换'));
   });
 
   test('Office 扩展名映射到对应类型', () {

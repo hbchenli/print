@@ -17,6 +17,9 @@ import java.io.File
 class MainActivity : FlutterActivity() {
     private var channel: MethodChannel? = null
 
+    /** Office 离线转换器，只在真正需要转换时初始化。 */
+    private val officeConverter by lazy { OfficeConverter.getInstance() }
+
     /** Flutter 还没准备好时收到的文件，等它来取。 */
     private val pending = mutableListOf<String>()
 
@@ -53,6 +56,40 @@ class MainActivity : FlutterActivity() {
                 }
             }
         }
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            OFFICE_CHANNEL,
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "convertToPdf" -> {
+                    val source = call.argument<String>("sourcePath")
+                    val output = call.argument<String>("outputPath")
+                    if (source == null || output == null) {
+                        result.error("INVALID_ARGS", "缺少源文件 or 输出路径", null)
+                        return@setMethodCallHandler
+                    }
+                    if (!officeConverter.init(this)) {
+                        result.error(
+                            "INIT_FAILED",
+                            officeConverter.getLastError() ?: "Office 转换不可用",
+                            null,
+                        )
+                        return@setMethodCallHandler
+                    }
+                    val converted = officeConverter.convertToPdf(source, output)
+                    if (converted != null) {
+                        result.success(converted)
+                    } else {
+                        result.error(
+                            "CONVERT_FAILED",
+                            officeConverter.getLastError() ?: "转换失败",
+                            null,
+                        )
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
         collectSharedFiles(intent)
     }
 
@@ -62,25 +99,42 @@ class MainActivity : FlutterActivity() {
         collectSharedFiles(intent)
     }
 
+    override fun onResume() {
+        super.onResume()
+        // 部分定制系统（如荣耀）从后台用 ACTION_SEND 唤起 singleTop activity 时，
+        // 只把原任务带到前台而不调用 onNewIntent，导致分享丢失。
+        // 这里再兜一次：collectSharedFiles 内部会把 intent.action 置空，重复调用是安全的。
+        collectSharedFiles(intent)
+    }
+
     private fun collectSharedFiles(intent: Intent?) {
         if (intent == null) return
-        if (intent.action != Intent.ACTION_SEND &&
-            intent.action != Intent.ACTION_SEND_MULTIPLE
+        val action = intent.action
+        if (action != Intent.ACTION_SEND &&
+            action != Intent.ACTION_SEND_MULTIPLE &&
+            action != Intent.ACTION_VIEW
         ) {
             return
         }
 
         val uris = mutableListOf<Uri>()
-        if (intent.action == Intent.ACTION_SEND) {
+        if (action == Intent.ACTION_SEND) {
             @Suppress("DEPRECATION")
             (intent.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri)?.let {
                 uris.add(it)
             }
             intent.data?.let { uris.add(it) }
-        } else {
+        } else if (action == Intent.ACTION_SEND_MULTIPLE) {
             @Suppress("DEPRECATION")
             intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)
                 ?.let { uris.addAll(it) }
+        } else {
+            // 「用其他应用打开」：文件在 intent.data 里。
+            intent.data?.let { uris.add(it) }
+            @Suppress("DEPRECATION")
+            (intent.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri)?.let {
+                uris.add(it)
+            }
         }
         // 有些应用只把文件放在 ClipData 里。
         val clip = intent.clipData
@@ -142,6 +196,7 @@ class MainActivity : FlutterActivity() {
 
     companion object {
         private const val CHANNEL = "com.printgo.wifi_print/share"
+        private const val OFFICE_CHANNEL = "com.printgo.wifi_print/office"
         private const val WIFI_CHANNEL = "com.printgo.wifi_print/wifi"
     }
 }

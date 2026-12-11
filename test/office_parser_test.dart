@@ -32,6 +32,44 @@ void main() {
       expect(paragraph.paragraph.spans[1].bold, isTrue);
     });
 
+    test('题号与正文分属两个 run 时仍在同一段落', () {
+      // 真实文档中「1」和「． 印尼…」是两个独立 run，正文以全角句号开头。
+      // 解析必须把它们放进同一段落的连续 spans，渲染层才能合并、避免题号独占一行。
+      final docx = buildDocx('''
+        <w:p>
+          <w:r><w:rPr><w:sz w:val="18"/></w:rPr><w:t>1</w:t></w:r>
+          <w:r><w:rPr><w:sz w:val="18"/></w:rPr><w:t>． 印尼的三宝垄市</w:t></w:r>
+        </w:p>
+      ''');
+      final content = parser.parseWord(docx);
+      expect(content.blocks.length, 1);
+      final paragraph = (content.blocks.first as OfficeParagraphBlock).paragraph;
+      expect(paragraph.spans.length, 2);
+      expect(paragraph.spans[0].text, '1');
+      expect(paragraph.spans[1].text, '． 印尼的三宝垄市');
+      expect(paragraph.plainText, '1． 印尼的三宝垄市');
+    });
+
+    test('读取段落缩进（题干悬挂 / 选项左缩进）', () {
+      final docx = buildDocx('''
+        <w:p>
+          <w:pPr><w:ind w:left="360" w:hanging="360"/></w:pPr>
+          <w:r><w:t>1． 题干</w:t></w:r>
+        </w:p>
+        <w:p>
+          <w:pPr><w:ind w:left="360"/></w:pPr>
+          <w:r><w:t>A．选项</w:t></w:r>
+        </w:p>
+      ''');
+      final content = parser.parseWord(docx);
+      final q = (content.blocks[0] as OfficeParagraphBlock).paragraph;
+      expect(q.leftIndentPt, 18.0); // 360 twips = 18pt
+      expect(q.hangingIndentPt, 18.0);
+      final opt = (content.blocks[1] as OfficeParagraphBlock).paragraph;
+      expect(opt.leftIndentPt, 18.0);
+      expect(opt.hangingIndentPt, 0.0);
+    });
+
     test('解析表格', () {
       final docx = buildDocx('''
         <w:p><w:r><w:t>表格如下</w:t></w:r></w:p>
@@ -67,6 +105,25 @@ void main() {
       final paragraph = (content.blocks.first as OfficeParagraphBlock).paragraph;
       expect(paragraph.numbered, isTrue);
       expect(paragraph.bullet, isFalse);
+    });
+
+    test('读取段落对齐方式（居中标题）', () {
+      final docx = buildDocx('''
+        <w:p>
+          <w:pPr><w:pStyle w:val="Title"/><w:jc w:val="center"/></w:pPr>
+          <w:r><w:t>居中的主标题</w:t></w:r>
+        </w:p>
+        <w:p>
+          <w:pPr><w:jc w:val="right"/></w:pPr>
+          <w:r><w:t>右对齐</w:t></w:r>
+        </w:p>
+      ''');
+      final content = parser.parseWord(docx);
+      final title = (content.blocks[0] as OfficeParagraphBlock).paragraph;
+      expect(title.style, OfficeParagraphStyle.title);
+      expect(title.alignment, OfficeAlignment.center);
+      final right = (content.blocks[1] as OfficeParagraphBlock).paragraph;
+      expect(right.alignment, OfficeAlignment.right);
     });
   });
 

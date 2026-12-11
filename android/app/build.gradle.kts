@@ -31,6 +31,31 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // LibreOffice 运行时较大，方法数超过 64K。
+        multiDexEnabled = true
+    }
+
+    // AGP 9 用 packagingOptions 控制 .so 压缩方式。
+    // useLegacyPackaging = true（安装时解压）允许 .so 在 APK 内 DEFLATE 压缩：
+    // LibreOfficeKit 的 187MB .so 从 196MB 压到约 71MB，包从 300MB 降到约 120MB。
+    // 官方 LibreOffice Viewer 即采用此方式。
+    packagingOptions {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+        resources {
+            excludes += listOf("META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*")
+        }
+    }
+
+    androidResources {
+        noCompress += listOf(
+            "rdb", "rc", "xcu", "xcs", "xcl", "xcsa", "xcul", "xcd",
+            "xslt", "xml", "py", "ttf", "otf", "ttc",
+            "dat", "res", "zip", "jar", "class", "txt",
+            "conf", "cfg", "svg", "css", "ui", "dtd",
+            "sor", "sample", "lm", "mod",
+        )
     }
 
     signingConfigs {

@@ -59,5 +59,12 @@ app.*.map.json
 android/key.properties
 android/keystore/
 
+# LibreOfficeKit 运行库体积过大（核心 .so 约 187MB），超过 GitHub 单文件限制，
+# 不入库；克隆后按 README「Android / 旧版 Office 转换运行库」自行放置。
+/android/app/src/main/jniLibs/
+/android/app/src/main/assets/program/
+/android/app/src/main/assets/share/
+/android/app/src/main/assets/unpack/
+
 # golden 测试失败时产生的对比图，不属于基准
 /test/golden/failures/

@@ -9,7 +9,7 @@ enum PageOrientation { portrait, landscape }
 
 enum ColorMode { color, grayscale }
 
-enum DuplexMode { simplex, longEdge, shortEdge }
+enum DuplexMode { simplex, longEdge, shortEdge, manual }
 
 enum ScaleMode { fit, fill, actual }
 
@@ -85,7 +85,28 @@ class PrintSettings {
         DuplexMode.simplex => '单面',
         DuplexMode.longEdge => '双面（长边）',
         DuplexMode.shortEdge => '双面（短边）',
+        DuplexMode.manual => '手动双面',
       };
+
+  /// 是否需要在打印第一面后提示用户翻纸、再打第二面。
+  ///
+  /// 打印机的自动双面由系统对话框处理，这里只在「手动双面」模式下
+  /// 由应用分两步引导打印。
+  bool get isManualDuplex => duplex == DuplexMode.manual;
+
+  /// 手动双面某一步该打印的 1 基页码。
+  ///
+  /// [step] 为 0 表示第一面（奇数页），1 表示第二面（偶数页）。
+  /// 返回空列表表示该面没有可打印的页面。
+  List<int> manualDuplexPages(int totalPages, int step) {
+    if (totalPages < 1) return const [];
+    final pages = <int>[];
+    final start = step == 1 ? 2 : 1;
+    for (var page = start; page <= totalPages; page += 2) {
+      pages.add(page);
+    }
+    return pages;
+  }
 
   String get scaleLabel => switch (scaleMode) {
         ScaleMode.fit => '适应页面',

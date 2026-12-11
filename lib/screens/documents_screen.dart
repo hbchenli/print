@@ -44,6 +44,19 @@ class DocumentsScreen extends StatefulWidget {
 class _DocumentsScreenState extends State<DocumentsScreen> {
   _DocumentFilter _filter = _DocumentFilter.all;
 
+  /// 长按进入多选后，这里是被选中的文件 id。
+  final Set<String> _picked = {};
+
+  bool get _selecting => _picked.isNotEmpty;
+
+  void _togglePick(PrintDocument document) {
+    setState(() {
+      if (!_picked.remove(document.id)) _picked.add(document.id);
+    });
+  }
+
+  void _clearPicks() => setState(_picked.clear);
+
   Future<void> _pickFiles() async {
     final state = context.read<AppState>();
     try {
@@ -93,13 +106,21 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
       child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: AppBar(
-          title: const Text('文件'),
+          title: Text(_selecting ? '已选 ${_picked.length} 个' : '文件'),
+          leading: _selecting
+              ? IconButton(
+                  tooltip: '退出多选',
+                  onPressed: _clearPicks,
+                  icon: const Icon(Icons.close_rounded),
+                )
+              : null,
           actions: [
-            IconButton(
-              tooltip: '添加文件',
-              onPressed: _pickFiles,
-              icon: const Icon(Icons.add_rounded),
-            ),
+            if (!_selecting)
+              IconButton(
+                tooltip: '添加文件',
+                onPressed: _pickFiles,
+                icon: const Icon(Icons.add_rounded),
+              ),
             const SizedBox(width: 8),
           ],
         ),
@@ -177,9 +198,23 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                       final document = documents[index];
                       return _DocumentCard(
                         document: document,
-                        selected: state.activeDocument?.id == document.id,
-                        onSelect: () => state.selectDocument(document),
-                        onPreview: () => _open(context, document),
+                        selecting: _selecting,
+                        picked: _picked.contains(document.id),
+                        active: state.activeDocument?.id == document.id,
+                        onTap: () {
+                          if (_selecting) {
+                            _togglePick(document);
+                          } else {
+                            _open(context, document);
+                          }
+                        },
+                        onLongPress: () {
+                          if (_selecting) {
+                            _togglePick(document);
+                          } else {
+                            setState(() => _picked.add(document.id));
+                          }
+                        },
                         onDelete: () => _confirmDelete(context, document),
                       );
                     },
@@ -201,23 +236,53 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                 top: false,
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          '共 ${state.documents.length} 个文件',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
+                  child: _selecting
+                      ? Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '已选 ${_picked.length} 个',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: _clearPicks,
+                              child: const Text('取消'),
+                            ),
+                            const SizedBox(width: 4),
+                            FilledButton.icon(
+                              onPressed: () => _confirmDeletePicked(state),
+                              icon: const Icon(
+                                Icons.delete_outline,
+                                size: 18,
+                              ),
+                              label: const Text('删除'),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: theme.colorScheme.error,
+                                foregroundColor: theme.colorScheme.onError,
+                              ),
+                            ),
+                          ],
+                        )
+                      : Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '共 ${state.documents.length} 个文件 · 长按可多选',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                            TextButton.icon(
+                              onPressed: _pickFiles,
+                              icon: const Icon(Icons.add_rounded, size: 18),
+                              label: const Text('添加'),
+                            ),
+                          ],
                         ),
-                      ),
-                      TextButton.icon(
-                        onPressed: _pickFiles,
-                        icon: const Icon(Icons.add_rounded, size: 18),
-                        label: const Text('添加'),
-                      ),
-                    ],
-                  ),
                 ),
               ),
             ),
@@ -225,6 +290,46 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
       ),
       ),
     );
+  }
+
+  /// 删除多选中的文件；一次确认，逐个删，不会中途弹很多框。
+  Future<void> _confirmDeletePicked(AppState state) async {
+    final targets = state.documents
+        .where((document) => _picked.contains(document.id))
+        .toList();
+    if (targets.isEmpty) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('删除 ${targets.length} 个文件'),
+        content: Text(
+          targets.length == 1
+              ? '确定要从列表中移除「${targets.first.name}」吗？'
+              : '确定要从列表中移除这 ${targets.length} 个文件吗？',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+              foregroundColor: Theme.of(context).colorScheme.onError,
+            ),
+            child: const Text('删除'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    for (final document in targets) {
+      await state.removeDocument(document);
+    }
+    if (!mounted) return;
+    setState(_picked.clear);
+    showAppSnackBar(context, '已删除 ${targets.length} 个文件');
   }
 
   Future<void> _confirmDelete(
@@ -256,16 +361,25 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
 class _DocumentCard extends StatelessWidget {
   const _DocumentCard({
     required this.document,
-    required this.selected,
-    required this.onSelect,
-    required this.onPreview,
+    required this.selecting,
+    required this.picked,
+    required this.active,
+    required this.onTap,
+    required this.onLongPress,
     required this.onDelete,
   });
 
   final PrintDocument document;
-  final bool selected;
-  final VoidCallback onSelect;
-  final VoidCallback onPreview;
+
+  /// 是否处于多选模式（由「长按」进入）。
+  final bool selecting;
+  final bool picked;
+
+  /// 是否是首页正在使用的那个文件。
+  final bool active;
+
+  final VoidCallback onTap;
+  final VoidCallback onLongPress;
   final VoidCallback onDelete;
 
   IconData get _icon => switch (document.kind) {
@@ -293,7 +407,6 @@ class _DocumentCard extends StatelessWidget {
     final theme = Theme.of(context);
     final exists = File(document.path).existsSync();
     final unsupported = PrintService().unsupportedReason(document);
-    final blocked = !exists || unsupported != null;
     final statusColor = exists && unsupported == null
         ? theme.colorScheme.onSurfaceVariant
         : theme.colorScheme.error;
@@ -303,13 +416,14 @@ class _DocumentCard extends StatelessWidget {
         ? ' · 暂不支持'
         : '';
 
+    final highlighted = selecting ? picked : active;
     return Container(
       decoration: BoxDecoration(
-        color: selected
+        color: highlighted
             ? theme.colorScheme.primaryContainer.withValues(alpha: 0.55)
             : theme.colorScheme.surfaceContainerLow,
         borderRadius: BorderRadius.circular(18),
-        border: selected
+        border: highlighted
             ? Border.all(color: theme.colorScheme.primary, width: 1.4)
             : null,
         boxShadow: [
@@ -324,7 +438,9 @@ class _DocumentCard extends StatelessWidget {
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: onSelect,
+        // 点一下直接看预览；长按进入多选，再批量删。
+        onTap: onTap,
+        onLongPress: onLongPress,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(14, 12, 4, 12),
           child: Row(
@@ -376,7 +492,20 @@ class _DocumentCard extends StatelessWidget {
                   ],
                 ),
               ),
-              if (selected)
+              if (selecting)
+                Padding(
+                  padding: const EdgeInsets.only(right: 12),
+                  child: Icon(
+                    picked
+                        ? Icons.check_circle_rounded
+                        : Icons.circle_outlined,
+                    size: 21,
+                    color: picked
+                        ? theme.colorScheme.primary
+                        : theme.colorScheme.outline,
+                  ),
+                )
+              else if (active)
                 Padding(
                   padding: const EdgeInsets.only(right: 2),
                   child: Icon(
@@ -385,12 +514,6 @@ class _DocumentCard extends StatelessWidget {
                     color: theme.colorScheme.primary,
                   ),
                 ),
-              IconButton(
-                tooltip: unsupported ?? '预览',
-                visualDensity: VisualDensity.compact,
-                onPressed: blocked ? null : onPreview,
-                icon: const Icon(Icons.visibility_outlined, size: 19),
-              ),
               IconButton(
                 tooltip: '移除',
                 visualDensity: VisualDensity.compact,

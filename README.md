@@ -13,7 +13,7 @@
 | 模块 | 说明 |
 | --- | --- |
 | 打印内容 | PDF 原样打印；图片自动排版为 PDF；纯文本自动分页排版；Word（.docx）与 Excel（.xlsx）转换为 PDF |
-| 导入方式 | 文件选择器（PDF / 图片 / txt / md / csv / docx / xlsx，可识别 .doc/.xls/.ppt 并提示转换）、相册多选、拍照、微信 / QQ「分享」到本应用 |
+| 导入方式 | 文件选择器（PDF / 图片 / txt / md / csv / docx / xlsx / doc / xls / ppt / pptx，旧版 Office 自动离线转换为 PDF）、相册多选、拍照、微信 / QQ「分享」到本应用 |
 | 打印机 | mDNS/Bonjour（`_ipp._tcp`、`_ipps._tcp`、`_printer._tcp`、`_pdl-datastream._tcp`）自动发现，可保存与设为默认 |
 | 打印属性 | 纸张（A3/A4/A5/B5/Letter/Legal/4×6/5×7/自定义）、方向、边距、缩放、灰度、份数、双面、质量 |
 | 预览 | 生成后的 PDF 逐页栅格化预览，可直接改设置或分享 PDF |
@@ -26,10 +26,11 @@
 
 ### Office 文件支持范围
 
-- 仅支持 Office Open XML：**`.docx` / `.xlsx`**。
-  `.doc` / `.xls` / `.ppt` / `.pptx` 为旧版或暂未实现的二进制/表现格式，
-  文件列表会标记「需转换格式」并禁用预览，请先在 Office/WPS 中另存为
-  `.docx`、`.xlsx` 或 PDF 后再导入。
+- **旧版二进制格式**：`.doc` / `.xls` / `.ppt` / `.pptx` 在导入时由内置的
+  LibreOfficeKit（MPL-2.0，纯本地运行、不上传文件）自动转换为 PDF，
+  列表里直接显示生成的 PDF，点按即可预览与打印。
+- **Office Open XML**：`.docx` / `.xlsx` 仍使用应用内解析器，保留标题层级、
+  表格、Word 公式等已有能力。
 - Word 转换会读取段落、`Title`/`Heading1-3` 等标题样式、加粗/斜体、
   编号与项目符号列表、表格（首行自动作为表头），图片与文本框暂不渲染。
 - Excel 转换会读取所有含数据的工作表，逐表输出并标注工作表名；
@@ -108,6 +109,23 @@ flutter analyze
 - Android 端必须依赖系统打印服务（如 Mopria Print Service 或厂商插件），
   打印时会打开系统打印对话框，`directPrint` 不可用。
 - 读取 SSID 在 Android 10+ 需要定位权限，已声明 `ACCESS_FINE_LOCATION`（maxSdk 32）。
+
+#### 旧版 Office 转换运行库
+
+`.doc` / `.xls` / `.ppt` / `.pptx` 的离线转换依赖 LibreOfficeKit 运行库。
+核心 `liblo-native-code.so` 约 187MB，超过 GitHub 单文件 100MB 限制，因此
+以下运行库未纳入版本库，克隆后需自行放置：
+
+```text
+android/app/src/main/jniLibs/arm64-v8a/*.so
+android/app/src/main/assets/program/
+android/app/src/main/assets/share/
+android/app/src/main/assets/unpack/
+```
+
+JNI 绑定源码（`android/app/src/main/java/org/libreoffice/kit/`）和
+`OfficeConverter.kt` 已入库。缺少运行库时应用仍可正常构建，仅旧版 Office
+转换会给出「转换失败」提示，`.docx` / `.xlsx` 不受影响。
 
 ## RAW 直连打印（ESC/P-R）
 

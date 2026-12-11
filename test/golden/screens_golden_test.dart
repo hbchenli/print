@@ -107,6 +107,16 @@ void main() {
     );
   });
 
+  testWidgets('身份证打印', (tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.text('身份证打印'));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/13_id_card.png'),
+    );
+  });
+
   testWidgets('首页（选中文件）', (tester) async {
     final dir = Directory.systemTemp.createTempSync('wifi_print_golden');
     addTearDown(() => dir.deleteSync(recursive: true));
@@ -231,6 +241,14 @@ void main() {
     await expectLater(
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/06_documents_list.png'),
+    );
+
+    // 长按进入多选：底部变成「取消 / 删除」，卡片右侧出现勾选圈。
+    await tester.longPress(find.text('report.docx'));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/12_documents_selecting.png'),
     );
   });
 

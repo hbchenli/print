@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -8,6 +9,7 @@ import '../models/print_document.dart';
 import '../models/print_settings.dart';
 import '../models/printer_device.dart';
 import '../services/document_service.dart';
+import '../services/office_conversion_service.dart';
 import '../services/epson_raw_printer.dart';
 import '../services/network_service.dart';
 import '../services/print_service.dart';
@@ -124,6 +126,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       _systemPrinter = Printer(url: url, name: name);
     }
     _documentsList = await _documents.loadImported();
+    await _convertLegacyDocuments();
     // 微信 / QQ / 文件管理器「分享」过来的文件，冷启动时在这里补收。
     ShareReceiver.listen(_absorbShared);
     unawaited(_drainShared());
@@ -140,6 +143,54 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     NetworkService.listen(() => unawaited(refreshNetwork()));
     await refreshCapabilities();
+  }
+
+  /// 启动后把此前未能转换的旧版 Office 文件补转成 PDF。
+  Future<void> _convertLegacyDocuments() async {
+    const converter = OfficeConversionService();
+    final legacy = _documentsList.where(
+      (document) => OfficeConversionService.isConvertible(document.name),
+    );
+    if (legacy.isEmpty) return;
+
+    var changed = false;
+    final converted = <PrintDocument>[];
+    final sourceIds = <String>{};
+    final folder = legacy.first.path.substring(
+      0,
+      legacy.first.path.lastIndexOf(Platform.pathSeparator),
+    );
+    for (final document in legacy) {
+      final pdfName =
+          '${document.name.substring(0, document.name.lastIndexOf('.'))}.pdf';
+      final stamp = DateTime.now().microsecondsSinceEpoch;
+      final outputPath = '$folder${Platform.pathSeparator}${stamp}_$pdfName';
+      try {
+        final path = await converter.convertToPdf(document.path, outputPath);
+        final file = File(path);
+        if (await file.exists() && await file.length() > 0) {
+          converted.add(
+            PrintDocument(
+              id: file.path,
+              name: pdfName,
+              path: file.path,
+              kind: DocumentKind.pdf,
+              sizeBytes: await file.length(),
+            ),
+          );
+          changed = true;
+          sourceIds.add(document.id);
+          continue;
+        }
+      } catch (_) {}
+    }
+    if (!changed) return;
+    // 保留转换失败的原文件，让用户可以看见并得到提示。
+    _documentsList = [
+      ...converted,
+      ..._documentsList.where((document) => !sourceIds.contains(document.id)),
+    ];
+    _safeNotify();
   }
 
   Future<void> refreshCapabilities() async {
@@ -442,6 +493,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     Uint8List pdf, {
     List<int>? pages,
     bool usePageRange = true,
+    PrintSettings? settings,
     void Function(int page, int total)? onProgress,
   }) async {
     final printer = rawPrinter;
@@ -451,16 +503,36 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     if (printer == null) {
       throw const EpsonRawException('没有可用的 RAW 打印机，请先扫描并保存打印机');
     }
+    final effective = settings ?? _settings;
+    // 局部设置带来的打印范围也要跟着切换，否则会用回全局的范围。
+    final selected = pages ??
+        (usePageRange
+            ? (identical(effective, _settings)
+                ? _selectedPages(pdf)
+                : _selectedPagesFor(pdf, effective))
+            : null);
 
     await EpsonRawPrinter().printPdf(
       printer: printer,
       pdf: pdf,
-      settings: _settings,
-      // 没显式指定时按界面上的「打印范围」筛选页面。
-      pages: pages ?? (usePageRange ? _selectedPages(pdf) : null),
+      settings: effective,
+      pages: selected,
       onProgress: onProgress,
     );
     return printer;
+  }
+
+  /// 按给定的设置把「打印范围」换算成 0 基页码。
+  List<int>? _selectedPagesFor(Uint8List pdf, PrintSettings settings) {
+    if (!settings.hasPageRange) return null;
+    final total = PdfPageCount.fromBytes(pdf);
+    final range = PageRange.parse(settings.pageRange, total: total);
+    if (!range.isValid) throw EpsonRawException(range.error!);
+    final pages = range.pages;
+    if (pages == null || pages.isEmpty) {
+      throw const EpsonRawException('打印范围没有匹配的页面');
+    }
+    return pages.map((page) => page - 1).toList();
   }
 
   void _safeNotify() {

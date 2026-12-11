@@ -11,6 +11,7 @@ import '../state/app_state.dart';
 import '../utils/pdf_page_count.dart';
 import '../widgets/common.dart';
 import '../widgets/print_settings_panel.dart';
+import 'id_card_print_screen.dart';
 import 'print_preview_screen.dart';
 
 class PrintScreen extends StatefulWidget {
@@ -323,6 +324,26 @@ class _PrintScreenState extends State<PrintScreen> {
                         ),
                       ],
                       const SizedBox(height: 18),
+                      Card(
+                        margin: EdgeInsets.zero,
+                        child: ListTile(
+                          leading: Icon(
+                            Icons.badge_outlined,
+                            color: Theme.of(context).colorScheme.primary,
+                          ),
+                          title: const Text('身份证打印'),
+                          subtitle: const Text('拍摄正反面，合印一张 A4'),
+                          trailing: const Icon(Icons.chevron_right_rounded),
+                          onTap: _busy
+                              ? null
+                              : () => Navigator.of(context).push<void>(
+                                  MaterialPageRoute(
+                                    builder: (_) => const IdCardPrintScreen(),
+                                  ),
+                                ),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
                       _StatusSection(
                         state: state,
                         onOpenPrinters: widget.onOpenPrinters,
@@ -332,7 +353,11 @@ class _PrintScreenState extends State<PrintScreen> {
                           state.systemPrinter != null) ...[
                         const SizedBox(height: 10),
                         OutlinedButton.icon(
-                          onPressed: _busy ? null : () => _print(direct: true),
+                          onPressed: _busy
+                              ? null
+                              : state.settings.isManualDuplex
+                                  ? _preview
+                                  : () => _print(direct: true),
                           icon: const Icon(Icons.bolt, size: 18),
                           label: Text(
                             '直接打印到 ${state.systemPrinter!.name}',
@@ -349,7 +374,11 @@ class _PrintScreenState extends State<PrintScreen> {
       bottomNavigationBar: _ActionBar(
         busy: _busy,
         onPreview: document == null ? null : _preview,
-        onPrint: document == null || _busy ? null : () => _print(direct: false),
+        onPrint: document == null || _busy
+            ? null
+            : state.settings.isManualDuplex
+                ? _preview
+                : () => _print(direct: false),
       ),
       ),
     );

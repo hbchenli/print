@@ -1,7 +1,7 @@
 name: wifi_print
 description: "连接 WiFi 打印机的跨平台打印工具（AirPrint / IPP）"
 publish_to: 'none'
-version: 1.0.0+24
+version: 1.0.0+31
 
 environment:
   sdk: ^3.13.0
@@ -24,6 +24,7 @@ dependencies:
   intl: ^0.20.3
   archive: ^4.7.1
   xml: ^7.2.0
+  camera: ^0.12.2
 
 dev_dependencies:
   flutter_test:
@@ -34,3 +35,4 @@ flutter:
   uses-material-design: true
   assets:
     - assets/fonts/NotoSansSC-Regular.ttf
+    - assets/fonts/DejaVuMathTeXGyre.ttf

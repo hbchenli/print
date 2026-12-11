@@ -25,6 +25,8 @@ class PrintSettingsPanel extends StatelessWidget {
     super.key,
     this.totalPages,
     this.showPageRange = true,
+    this.settings,
+    this.onChanged,
   });
 
   /// 当前文件的总页数，用于校验页码；未知时传 null。
@@ -33,13 +35,25 @@ class PrintSettingsPanel extends StatelessWidget {
   /// 「打印范围」跟具体文件有关，设置页的默认值里不出现。
   final bool showPageRange;
 
+  /// 外部注入的设置与回调。传了就走局部编辑（例如预览页的本次打印设置），
+  /// 不传则读写全局 AppState（首页 / 设置页的默认打印设置）。
+  final PrintSettings? settings;
+  final ValueChanged<PrintSettings>? onChanged;
+
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
-    final settings = state.settings;
-    void update(PrintSettings value) => state.updateSettings(value);
+    final effective = settings ?? state.settings;
+    void update(PrintSettings value) {
+      final handler = onChanged;
+      if (handler != null) {
+        handler(value);
+      } else {
+        state.updateSettings(value);
+      }
+    }
 
-    final preset = _matchPreset(settings);
+    final preset = _matchPreset(effective);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -49,7 +63,7 @@ class PrintSettingsPanel extends StatelessWidget {
           child: Column(
             children: [
               _DropdownField<PaperSize>(
-                value: settings.paperSize,
+                value: effective.paperSize,
                 items: [
                   for (final paper in PaperSize.values)
                     DropdownMenuItem(
@@ -65,10 +79,10 @@ class PrintSettingsPanel extends StatelessWidget {
                 ],
                 onChanged: (paper) {
                   if (paper == null) return;
-                  update(settings.copyWith(paperSize: paper));
+                  update(effective.copyWith(paperSize: paper));
                 },
               ),
-              if (settings.paperSize.isCustom) ...[
+              if (effective.paperSize.isCustom) ...[
                 const SizedBox(height: 10),
                 Row(
                   children: [
@@ -76,10 +90,9 @@ class PrintSettingsPanel extends StatelessWidget {
                       child: _NumberField(
                         key: const ValueKey('custom-width'),
                         label: '宽度 (mm)',
-                        value: settings.customWidthMm,
-                        onChanged: (value) => update(
-                          settings.copyWith(customWidthMm: value),
-                        ),
+                        value: effective.customWidthMm,
+                        onChanged: (value) =>
+                            update(effective.copyWith(customWidthMm: value)),
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -87,10 +100,9 @@ class PrintSettingsPanel extends StatelessWidget {
                       child: _NumberField(
                         key: const ValueKey('custom-height'),
                         label: '高度 (mm)',
-                        value: settings.customHeightMm,
-                        onChanged: (value) => update(
-                          settings.copyWith(customHeightMm: value),
-                        ),
+                        value: effective.customHeightMm,
+                        onChanged: (value) =>
+                            update(effective.copyWith(customHeightMm: value)),
                       ),
                     ),
                   ],
@@ -102,19 +114,15 @@ class PrintSettingsPanel extends StatelessWidget {
         _FieldGroup(
           label: '方向',
           child: _Segmented<PageOrientation>(
-            value: settings.orientation,
+            value: effective.orientation,
             segments: const [
-              ButtonSegment(
-                value: PageOrientation.portrait,
-                label: Text('纵向'),
-              ),
+              ButtonSegment(value: PageOrientation.portrait, label: Text('纵向')),
               ButtonSegment(
                 value: PageOrientation.landscape,
                 label: Text('横向'),
               ),
             ],
-            onChanged: (value) =>
-                update(settings.copyWith(orientation: value)),
+            onChanged: (value) => update(effective.copyWith(orientation: value)),
           ),
         ),
         _FieldGroup(
@@ -128,7 +136,7 @@ class PrintSettingsPanel extends StatelessWidget {
             onChanged: (value) {
               final mm = value.mm;
               update(
-                settings.copyWith(
+                effective.copyWith(
                   marginTopMm: mm,
                   marginRightMm: mm,
                   marginBottomMm: mm,
@@ -141,36 +149,31 @@ class PrintSettingsPanel extends StatelessWidget {
         _FieldGroup(
           label: '缩放',
           child: _Segmented<ScaleMode>(
-            value: settings.scaleMode,
+            value: effective.scaleMode,
             segments: const [
               ButtonSegment(value: ScaleMode.fit, label: Text('适应')),
               ButtonSegment(value: ScaleMode.fill, label: Text('填满')),
               ButtonSegment(value: ScaleMode.actual, label: Text('原始')),
             ],
-            onChanged: (value) => update(settings.copyWith(scaleMode: value)),
+            onChanged: (value) => update(effective.copyWith(scaleMode: value)),
           ),
         ),
         _FieldGroup(
           label: '颜色',
           child: _Segmented<ColorMode>(
-            value: settings.colorMode,
+            value: effective.colorMode,
             segments: const [
-              ButtonSegment(
-                value: ColorMode.color,
-                label: Text('彩色'),
-              ),
-              ButtonSegment(
-                value: ColorMode.grayscale,
-                label: Text('灰度'),
-              ),
+              ButtonSegment(value: ColorMode.color, label: Text('彩色')),
+              ButtonSegment(value: ColorMode.grayscale, label: Text('灰度')),
             ],
-            onChanged: (value) => update(settings.copyWith(colorMode: value)),
+            onChanged: (value) => update(effective.copyWith(colorMode: value)),
           ),
         ),
         if (showPageRange)
           _FieldGroup(
             label: '打印范围',
-            help: '可以这样填（不分大小写，中英文标点都行）：\n'
+            help:
+                '可以这样填（不分大小写，中英文标点都行）：\n'
                 '· 3　只打第 3 页\n'
                 '· 1-5　第 1 到第 5 页\n'
                 '· 3-　第 3 页到最后一页\n'
@@ -178,10 +181,9 @@ class PrintSettingsPanel extends StatelessWidget {
                 '· 1,3,7　几个单页一起打\n'
                 '· 奇数页 / 偶数页　按单双页打',
             child: _PageRangeField(
-              value: settings.pageRange,
+              value: effective.pageRange,
               totalPages: totalPages,
-              onChanged: (value) =>
-                  update(settings.copyWith(pageRange: value)),
+              onChanged: (value) => update(effective.copyWith(pageRange: value)),
             ),
           ),
         _FieldGroup(
@@ -199,25 +201,25 @@ class PrintSettingsPanel extends StatelessWidget {
                 children: [
                   _StepButton(
                     icon: Icons.remove_rounded,
-                    onPressed: settings.copies > 1
+                    onPressed: effective.copies > 1
                         ? () => update(
-                            settings.copyWith(copies: settings.copies - 1),
+                            effective.copyWith(copies: effective.copies - 1),
                           )
                         : null,
                   ),
                   SizedBox(
                     width: 52,
                     child: Text(
-                      '${settings.copies}',
+                      '${effective.copies}',
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                   ),
                   _StepButton(
                     icon: Icons.add_rounded,
-                    onPressed: settings.copies < 99
+                    onPressed: effective.copies < 99
                         ? () => update(
-                            settings.copyWith(copies: settings.copies + 1),
+                            effective.copyWith(copies: effective.copies + 1),
                           )
                         : null,
                   ),
@@ -229,21 +231,25 @@ class PrintSettingsPanel extends StatelessWidget {
         _FieldGroup(
           label: '双面',
           child: _DropdownField<DuplexMode>(
-            value: settings.duplex,
+            value: effective.duplex,
             items: const [
               DropdownMenuItem(value: DuplexMode.simplex, child: Text('单面')),
               DropdownMenuItem(
+                value: DuplexMode.manual,
+                child: Text('手动双面（翻纸再打）'),
+              ),
+              DropdownMenuItem(
                 value: DuplexMode.longEdge,
-                child: Text('双面 · 长边翻页'),
+                child: Text('双面 · 长边翻页（打印机自动）'),
               ),
               DropdownMenuItem(
                 value: DuplexMode.shortEdge,
-                child: Text('双面 · 短边翻页'),
+                child: Text('双面 · 短边翻页（打印机自动）'),
               ),
             ],
             onChanged: (value) {
               if (value == null) return;
-              update(settings.copyWith(duplex: value));
+              update(effective.copyWith(duplex: value));
             },
           ),
         ),
@@ -251,13 +257,13 @@ class PrintSettingsPanel extends StatelessWidget {
           label: '质量',
           last: true,
           child: _Segmented<PrintQuality>(
-            value: settings.quality,
+            value: effective.quality,
             segments: const [
               ButtonSegment(value: PrintQuality.draft, label: Text('草稿')),
               ButtonSegment(value: PrintQuality.normal, label: Text('标准')),
               ButtonSegment(value: PrintQuality.high, label: Text('高质量')),
             ],
-            onChanged: (value) => update(settings.copyWith(quality: value)),
+            onChanged: (value) => update(effective.copyWith(quality: value)),
           ),
         ),
       ],
@@ -302,6 +308,11 @@ class _PageRangeFieldState extends State<_PageRangeField> {
   );
   final FocusNode _focus = FocusNode();
 
+  /// 是否处于「指定页码」模式。不能只看 value 是否为空：
+  /// 用户把输入框删空时，value 会变空，但此时仍应停留在指定页码界面，
+  /// 否则输入框会突然消失、跳回「全部页面」，没法继续输入。
+  late bool _custom = widget.value.trim().isNotEmpty;
+
   @override
   void didUpdateWidget(covariant _PageRangeField oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -310,6 +321,8 @@ class _PageRangeFieldState extends State<_PageRangeField> {
         !_focus.hasFocus &&
         _controller.text != widget.value) {
       _controller.text = widget.value;
+      // 外部主动设成空（恢复默认）时才回到「全部页面」。
+      if (widget.value.trim().isEmpty) _custom = false;
     }
   }
 
@@ -319,8 +332,6 @@ class _PageRangeFieldState extends State<_PageRangeField> {
     _focus.dispose();
     super.dispose();
   }
-
-  bool get _custom => widget.value.trim().isNotEmpty;
 
   @override
   Widget build(BuildContext context) {
@@ -339,12 +350,13 @@ class _PageRangeFieldState extends State<_PageRangeField> {
             ButtonSegment(value: true, label: Text('指定页码')),
           ],
           onChanged: (custom) {
+            setState(() => _custom = custom);
             if (!custom) {
               _controller.text = '';
               widget.onChanged('');
               return;
             }
-            if (_custom) return;
+            if (_controller.text.trim().isNotEmpty) return;
             // 预先填好完整范围，用户改数字就行，不用记格式。
             final total = widget.totalPages;
             final preset = total == null || total <= 1 ? '1' : '1-$total';
@@ -446,24 +458,41 @@ class _QuickChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return InkWell(
-      borderRadius: BorderRadius.circular(999),
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-        decoration: BoxDecoration(
-          color: active
-              ? theme.colorScheme.primary.withValues(alpha: 0.12)
-              : theme.colorScheme.surfaceContainer,
-          borderRadius: BorderRadius.circular(999),
-        ),
-        child: Text(
-          label,
-          style: theme.textTheme.bodySmall?.copyWith(
+    return Semantics(
+      selected: active,
+      button: true,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(999),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          decoration: BoxDecoration(
             color: active
                 ? theme.colorScheme.primary
-                : theme.colorScheme.onSurfaceVariant,
-            fontWeight: FontWeight.w600,
+                : theme.colorScheme.surfaceContainer,
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (active) ...[
+                Icon(
+                  Icons.check_rounded,
+                  size: 16,
+                  color: theme.colorScheme.onPrimary,
+                ),
+                const SizedBox(width: 4),
+              ],
+              Text(
+                label,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: active
+                      ? theme.colorScheme.onPrimary
+                      : theme.colorScheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -554,10 +583,7 @@ class _HelpBubble extends StatelessWidget {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          border: Border.all(
-            color: theme.colorScheme.outline,
-            width: 1.2,
-          ),
+          border: Border.all(color: theme.colorScheme.outline, width: 1.2),
         ),
         child: Text(
           '?',
@@ -590,7 +616,8 @@ class _Segmented<T extends Object> extends StatelessWidget {
     return SizedBox(
       width: double.infinity,
       child: SegmentedButton<T>(
-        showSelectedIcon: false,
+        showSelectedIcon: true,
+        selectedIcon: const Icon(Icons.check_rounded, size: 18),
         segments: segments,
         selected: {value},
         onSelectionChanged: (selection) => onChanged(selection.first),
@@ -708,11 +735,20 @@ class _NumberFieldState extends State<_NumberField> {
   }
 }
 
-/// 弹出打印设置面板；首页和预览页共用，两处改的是同一份设置。
+/// 弹出打印设置面板。
+///
+/// 传 [initialSettings] + [onApply] 时为「本次打印」的局部编辑：面板内改动
+/// 不写全局设置，只有点「应用」才回调 [onApply]；不传时首页 / 设置页直接
+/// 读写全局默认设置。
 Future<void> showPrintSettingsSheet(
   BuildContext context, {
   int? totalPages,
+  PrintSettings? initialSettings,
+  ValueChanged<PrintSettings>? onApply,
 }) {
+  final local = initialSettings != null && onApply != null;
+  final draft = ValueNotifier<PrintSettings>(initialSettings ?? PrintSettings());
+
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -724,22 +760,66 @@ Future<void> showPrintSettingsSheet(
         minChildSize: 0.5,
         maxChildSize: 0.96,
         builder: (context, controller) {
-          return ListView(
-            controller: controller,
-            padding: EdgeInsets.fromLTRB(
-              20,
-              0,
-              20,
-              28 + MediaQuery.viewInsetsOf(context).bottom,
-            ),
-            children: [
-              Text(
-                '打印设置',
-                style: Theme.of(context).textTheme.headlineSmall,
-              ),
-              const SizedBox(height: 20),
-              PrintSettingsPanel(totalPages: totalPages),
-            ],
+          return ValueListenableBuilder<PrintSettings>(
+            valueListenable: draft,
+            builder: (context, current, _) {
+              return Column(
+                children: [
+                  Expanded(
+                    child: ListView(
+                      controller: controller,
+                      padding: EdgeInsets.fromLTRB(
+                        20,
+                        0,
+                        20,
+                        20 + MediaQuery.viewInsetsOf(context).bottom,
+                      ),
+                      children: [
+                        Text(
+                          local ? '本次打印设置' : '打印设置',
+                          style: Theme.of(context).textTheme.headlineSmall,
+                        ),
+                        const SizedBox(height: 20),
+                        PrintSettingsPanel(
+                          totalPages: totalPages,
+                          settings: local ? current : null,
+                          onChanged: local ? (v) => draft.value = v : null,
+                        ),
+                        if (local) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            '这里的修改只对本次打印生效，不会改变默认设置。',
+                            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant,
+                                ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  if (local)
+                    SafeArea(
+                      top: false,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                        child: FilledButton.icon(
+                          onPressed: () {
+                            onApply(draft.value);
+                            Navigator.pop(context);
+                          },
+                          icon: const Icon(Icons.check_rounded, size: 20),
+                          label: const Text('应用到本次打印'),
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size(0, 50),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              );
+            },
           );
         },
       );

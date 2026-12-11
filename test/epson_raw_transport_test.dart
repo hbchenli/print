@@ -31,6 +31,25 @@ class _RasterPlatform extends PrintingPlatform {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _SlowSink extends Fake implements IOSink {
+  _SlowSink(this.flushDelay);
+
+  final Duration? flushDelay;
+  final bytes = BytesBuilder();
+  int writes = 0;
+
+  @override
+  void add(List<int> data) {
+    writes++;
+    bytes.add(data);
+  }
+
+  @override
+  Future<void> flush() => flushDelay == null
+      ? Completer<void>().future
+      : Future<void>.delayed(flushDelay!);
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late PrintingPlatform original;
@@ -71,6 +90,72 @@ void main() {
     }
     clients.clear();
     await server.close();
+  });
+
+  test('慢速发送按每块等待，不受连接超时或整个文件耗时限制', () async {
+    final printer = EpsonRawPrinter(
+      timeout: const Duration(milliseconds: 1),
+      sendTimeout: const Duration(milliseconds: 200),
+    );
+    final sink = _SlowSink(const Duration(milliseconds: 60));
+    final data = Uint8List.fromList(
+      List.generate(6 * 32 * 1024 + 13, (i) => i % 251),
+    );
+    final elapsed = Stopwatch()..start();
+    await printer.writeData(sink, data, stage: '第 1 页');
+    expect(elapsed.elapsed, greaterThan(printer.sendTimeout));
+    expect(sink.bytes.toBytes(), orderedEquals(data));
+    expect(sink.writes, 7);
+  });
+
+  test('发送完全停顿时有限等待，报告页面且不重发任何数据', () async {
+    final printer = EpsonRawPrinter(
+      sendTimeout: const Duration(milliseconds: 20),
+    );
+    final sink = _SlowSink(null);
+    await expectLater(
+      printer.writeData(sink, Uint8List(100 * 1024), stage: '第 3 页'),
+      throwsA(
+        isA<EpsonRawException>().having(
+          (e) => e.message,
+          'message',
+          allOf(contains('第 3 页发送超时'), contains('确认是否已出纸')),
+        ),
+      ),
+    );
+    expect(sink.writes, 1);
+    expect(sink.bytes.length, 32 * 1024);
+  });
+
+  test('超过 2 MB 的光栅经本地 TCP 发送完整，无丢行或缺少作业尾', () async {
+    PrintingPlatform.instance = _RasterPlatform([
+      PdfRaster(
+        1024,
+        900,
+        Uint8List.fromList(
+          List.generate(
+            1024 * 900 * 4,
+            (i) => i % 4 == 3 ? 255 : (i * 73 + i ~/ 4) % 256,
+          ),
+        ),
+      ),
+    ]);
+    await EpsonRawPrinter().printPdf(
+      printer: device,
+      pdf: Uint8List(0),
+      settings: PrintSettings(),
+    );
+    final bytes = await received.future.timeout(const Duration(seconds: 5));
+    expect(bytes.length, greaterThan(2 * 1024 * 1024));
+    final commands = readEscprJobs(bytes).single;
+    final rows = commands.where((c) => c.name == 'dsnd').toList();
+    expect(rows, hasLength(900));
+    for (var y = 0; y < rows.length; y++) {
+      expect(rows[y].payload.sublist(2, 4), [y >> 8, y & 255]);
+    }
+    expect(commands.singleWhere((c) => c.name == 'endp').payload, [0]);
+    expect(commands[commands.length - 2].name, 'endj');
+    expect(commands.last.name, 'JE');
   });
 
   for (final pageCount in [1, 2]) {
@@ -143,11 +228,7 @@ void main() {
 
   test('灰度模式把发票深红线转换为深灰色像素', () async {
     PrintingPlatform.instance = _RasterPlatform([
-      PdfRaster(
-        2,
-        1,
-        Uint8List.fromList([128, 0, 0, 255, 255, 255, 255, 255]),
-      ),
+      PdfRaster(2, 1, Uint8List.fromList([128, 0, 0, 255, 255, 255, 255, 255])),
     ]);
     await EpsonRawPrinter().printPdf(
       printer: device,

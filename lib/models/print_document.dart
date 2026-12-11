@@ -1,7 +1,7 @@
 /// 已加入打印列表的文件类型。
 ///
 /// [word] 与 [excel] 指 Office Open XML（.docx / .xlsx）；
-/// 旧版二进制 .doc / .xls 无法直接解析，会在界面中提示转换。
+/// 旧版二进制 .doc / .xls / .ppt / .pptx 会在导入时自动转成 PDF。
 enum DocumentKind { image, pdf, text, word, excel, other }
 
 /// 已加入打印列表的文件。

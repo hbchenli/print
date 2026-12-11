@@ -1,5 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.CAMERA"/>
+    <uses-feature android:name="android.hardware.camera" android:required="false"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE"/>
@@ -33,29 +35,49 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
-            <!-- 从微信 / QQ / 文件管理器「分享」到本应用。
-                 微信分享文件时常把类型写成 application/octet-stream，
-                 所以这里额外兜住这类文件。 -->
+            <!-- 微信 / QQ / 文件管理器「分享」到本应用。
+                 微信分享文件时 MIME 类型五花八门（常见 application/octet-stream，
+                 甚至干脆是 */*），这里列全常见类型并用 */* 兜底，确保出现在分享列表。 -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND"/>
                 <category android:name="android.intent.category.DEFAULT"/>
                 <data android:mimeType="application/pdf"/>
-                <data android:mimeType="application/octet-stream"/>
-                <data android:mimeType="text/plain"/>
                 <data android:mimeType="application/msword"/>
                 <data android:mimeType="application/vnd.openxmlformats-officedocument.wordprocessingml.document"/>
                 <data android:mimeType="application/vnd.ms-excel"/>
                 <data android:mimeType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"/>
-            </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.SEND"/>
-                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="application/vnd.ms-powerpoint"/>
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.presentationml.presentation"/>
+                <data android:mimeType="text/plain"/>
+                <data android:mimeType="text/csv"/>
                 <data android:mimeType="image/*"/>
+                <data android:mimeType="application/octet-stream"/>
+                <data android:mimeType="*/*"/>
             </intent-filter>
+            <!-- 微信 / QQ 一次选择多份文件分享。 -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND_MULTIPLE"/>
                 <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="*/*"/>
+            </intent-filter>
+            <!-- 「用其他应用打开」：微信 / QQ / 文件管理器里点文件时走 ACTION_VIEW。
+                 之前只声明了 ACTION_SEND，所以这个入口里根本不会出现三色打印。
+                 不限制 scheme，只按 MIME 匹配，并用 */* 兜底微信的非标准类型。 -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="application/pdf"/>
+                <data android:mimeType="application/msword"/>
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.wordprocessingml.document"/>
+                <data android:mimeType="application/vnd.ms-excel"/>
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"/>
+                <data android:mimeType="application/vnd.ms-powerpoint"/>
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.presentationml.presentation"/>
+                <data android:mimeType="text/plain"/>
+                <data android:mimeType="text/csv"/>
                 <data android:mimeType="image/*"/>
+                <data android:mimeType="application/octet-stream"/>
+                <data android:mimeType="*/*"/>
             </intent-filter>
         </activity>
         <!-- Don't delete the meta-data below.

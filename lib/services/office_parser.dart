@@ -24,18 +24,26 @@ class OfficeParser {
     }
 
     final document = XmlDocument.parse(documentXml);
-    final body = document.findAllElements('w:body').firstOrNull ??
-        document.rootElement;
+    if (document.descendants.whereType<XmlElement>().any(
+      (e) => e.localName == 'oMath',
+    )) {
+      throw const FormatException(
+        '此 Word 含暂不支持的原生公式，请在 Word 中另存为 PDF 后打印，以免公式遗漏。',
+      );
+    }
+    final body =
+        document.findAllElements('w:body').firstOrNull ?? document.rootElement;
     final blocks = <OfficeBlock>[];
+    final images = _wordImages(archive);
 
     for (final node in body.childElements) {
       if (node.localName == 'p') {
-        final paragraph = _parseParagraph(node);
+        final paragraph = _parseParagraph(node, images);
         if (!paragraph.isBlank) {
           blocks.add(OfficeParagraphBlock(paragraph));
         }
       } else if (node.localName == 'tbl') {
-        final table = _parseTable(node);
+        final table = _parseTable(node, images);
         if (table.rows.isNotEmpty) blocks.add(OfficeTableBlock(table));
       }
     }
@@ -43,12 +51,17 @@ class OfficeParser {
     return WordContent(blocks: blocks, title: _readCoreTitle(archive));
   }
 
-  OfficeParagraph _parseParagraph(XmlElement element) {
+  OfficeParagraph _parseParagraph(
+    XmlElement element,
+    Map<String, Uint8List> images,
+  ) {
     final styleId = _paragraphStyleId(element);
     final style = _styleFromId(styleId);
     final isList = element.findAllElements('w:numPr').isNotEmpty;
-    final numId =
-        element.findAllElements('w:numId').firstOrNull?.getAttribute('w:val');
+    final numId = element
+        .findAllElements('w:numId')
+        .firstOrNull
+        ?.getAttribute('w:val');
     final numbered = isList && numId != '0';
 
     final spans = <OfficeSpan>[];
@@ -61,15 +74,20 @@ class OfficeParser {
     /// 处理一个 w:r（run），其样式只作用于自身。
     void visitRun(XmlElement run) {
       final props = run.getElement('w:rPr');
-      final bold = props?.getElement('w:b') != null &&
+      final bold =
+          props?.getElement('w:b') != null &&
           props?.getElement('w:b')?.getAttribute('w:val') != '0';
-      final italic = props?.getElement('w:i') != null &&
+      final italic =
+          props?.getElement('w:i') != null &&
           props?.getElement('w:i')?.getAttribute('w:val') != '0';
       final underlineElement = props?.getElement('w:u');
-      final underline = underlineElement != null &&
+      final underline =
+          underlineElement != null &&
           (underlineElement.getAttribute('w:val') ?? 'single') != 'none';
       final sizeRaw = props?.getElement('w:sz')?.getAttribute('w:val');
-      final fontSize = sizeRaw == null ? null : double.tryParse(sizeRaw)?.div(2);
+      final fontSize = sizeRaw == null
+          ? null
+          : double.tryParse(sizeRaw)?.div(2);
 
       final buffer = StringBuffer();
       void flush() {
@@ -98,6 +116,31 @@ class OfficeParser {
             buffer.write('\n');
           case 'noBreakHyphen':
             buffer.write('-');
+          case 'object':
+          case 'pict':
+          case 'drawing':
+            flush();
+            spans.add(OfficeSpan('', image: _parseImage(child, images, props)));
+          case 'AlternateContent':
+            flush();
+            final branch =
+                child.childElements
+                    .where((e) => e.localName == 'Fallback')
+                    .firstOrNull ??
+                child.childElements.firstOrNull;
+            if (branch != null) {
+              final image = branch.descendants
+                  .whereType<XmlElement>()
+                  .where(
+                    (e) => ['object', 'pict', 'drawing'].contains(e.localName),
+                  )
+                  .firstOrNull;
+              if (image != null) {
+                spans.add(
+                  OfficeSpan('', image: _parseImage(image, images, props)),
+                );
+              }
+            }
           default:
             break;
         }
@@ -119,6 +162,13 @@ class OfficeParser {
           case 'sdtContent':
           case 'fldSimple':
             visit(child);
+          case 'AlternateContent':
+            final branch =
+                child.childElements
+                    .where((e) => e.localName == 'Fallback')
+                    .firstOrNull ??
+                child.childElements.firstOrNull;
+            if (branch != null) visit(branch);
           case 'del':
             break;
           default:
@@ -128,14 +178,29 @@ class OfficeParser {
     }
 
     visit(element);
-    if (spans.isEmpty) addSpan(element.findAllElements('w:t').map((e) => e.innerText).join());
+    if (spans.isEmpty) {
+      addSpan(element.findAllElements('w:t').map((e) => e.innerText).join());
+    }
 
     return OfficeParagraph(
       spans: spans,
       style: style,
       bullet: isList && !numbered,
       numbered: numbered,
+      alignment: _paragraphAlignment(element),
+      leftIndentPt: _indentPt(element, 'w:left'),
+      hangingIndentPt: _indentPt(element, 'w:hanging'),
     );
+  }
+
+  /// 读取段落缩进（磅）。Word 里 w:ind 的值是 twips（1pt = 20 twips）。
+  double _indentPt(XmlElement paragraph, String attribute) {
+    final value = paragraph
+        .getElement('w:pPr')
+        ?.getElement('w:ind')
+        ?.getAttribute(attribute);
+    final twips = value == null ? null : double.tryParse(value);
+    return twips == null ? 0 : twips / 20;
   }
 
   OfficeParagraphStyle _styleFromId(String? styleId) {
@@ -164,23 +229,140 @@ class OfficeParser {
     return style?.getAttribute('w:val');
   }
 
-  OfficeTable _parseTable(XmlElement element) {
+  /// 读取段落对齐方式：w:jc 的 w:val（center/left/right/both）。
+  OfficeAlignment _paragraphAlignment(XmlElement paragraph) {
+    final value = paragraph
+        .getElement('w:pPr')
+        ?.getElement('w:jc')
+        ?.getAttribute('w:val')
+        ?.toLowerCase();
+    return switch (value) {
+      'center' => OfficeAlignment.center,
+      'right' || 'end' => OfficeAlignment.right,
+      'both' || 'justify' || 'distribute' => OfficeAlignment.justify,
+      _ => OfficeAlignment.left,
+    };
+  }
+
+  OfficeTable _parseTable(XmlElement element, Map<String, Uint8List> images) {
     final rows = <List<String?>>[];
+    final paragraphs = <List<List<OfficeParagraph>>>[];
     for (final row in element.findAllElements('w:tr')) {
       final cells = <String?>[];
+      final richCells = <List<OfficeParagraph>>[];
       for (final cell in row.childElements.where((e) => e.localName == 'tc')) {
-        final buffer = StringBuffer();
-        for (final p in cell.findAllElements('w:p')) {
-          if (buffer.isNotEmpty) buffer.write('\n');
-          for (final t in p.findAllElements('w:t')) {
-            buffer.write(t.innerText);
-          }
-        }
-        cells.add(buffer.toString().trim());
+        final content = [
+          for (final p in cell.findAllElements('w:p'))
+            _parseParagraph(p, images),
+        ];
+        richCells.add(content);
+        cells.add(content.map((p) => p.plainText).join('\n').trim());
       }
-      if (cells.isNotEmpty) rows.add(cells);
+      if (cells.isNotEmpty) {
+        rows.add(cells);
+        paragraphs.add(richCells);
+      }
     }
-    return OfficeTable(rows: rows);
+    return OfficeTable(rows: rows, paragraphs: paragraphs);
+  }
+
+  Map<String, Uint8List> _wordImages(Archive archive) {
+    final xml = _readText(archive, 'word/_rels/document.xml.rels');
+    if (xml == null) return const {};
+    final result = <String, Uint8List>{};
+    for (final rel in XmlDocument.parse(xml).findAllElements('Relationship')) {
+      if (rel.getAttribute('TargetMode') == 'External') continue;
+      final id = rel.getAttribute('Id'), target = rel.getAttribute('Target');
+      if (id == null || target == null) continue;
+      final path = Uri.parse('word/document.xml').resolve(target).path;
+      final bytes = archive
+          .findFile(
+            Uri.decodeFull(path.startsWith('/') ? path.substring(1) : path),
+          )
+          ?.readBytes();
+      if (bytes != null) result[id] = Uint8List.fromList(bytes);
+    }
+    return result;
+  }
+
+  OfficeImage _parseImage(
+    XmlElement element,
+    Map<String, Uint8List> images,
+    XmlElement? props,
+  ) {
+    final nodes = [element, ...element.descendants.whereType<XmlElement>()];
+    final reference = nodes
+        .where((e) => e.localName == 'imagedata' || e.localName == 'blip')
+        .firstOrNull;
+    final id =
+        reference?.getAttribute('r:id') ?? reference?.getAttribute('r:embed');
+    final bytes = images[id];
+    if (bytes == null) {
+      throw const FormatException('Word 中的公式或图片无法读取，请另存为 PDF 后打印。');
+    }
+    double? width, height;
+    final shape = nodes.where((e) => e.localName == 'shape').firstOrNull;
+    final style = shape?.getAttribute('style') ?? '';
+    double? dimension(String name) {
+      final value = RegExp(
+        '(?:^|;)\\s*$name\\s*:\\s*([0-9.]+)(pt|in|cm|mm|px)?',
+      ).firstMatch(style);
+      if (value == null) return null;
+      final amount = double.tryParse(value[1]!);
+      final scale = switch (value[2]) {
+        'in' => 72.0,
+        'cm' => 72 / 2.54,
+        'mm' => 72 / 25.4,
+        'px' => 0.75,
+        _ => 1.0,
+      };
+      return amount == null ? null : amount * scale;
+    }
+
+    width = dimension('width');
+    height = dimension('height');
+    final extent = nodes.where((e) => e.localName == 'extent').firstOrNull;
+    width ??= double.tryParse(extent?.getAttribute('cx') ?? '')?.div(12700);
+    height ??= double.tryParse(extent?.getAttribute('cy') ?? '')?.div(12700);
+    final wmf =
+        bytes.length >= 4 &&
+            ByteData.sublistView(bytes).getUint32(0, Endian.little) ==
+                0x9ac6cdd7 ||
+        bytes.length >= 6 &&
+            bytes[2] == 9 &&
+            bytes[3] == 0 &&
+            bytes[4] == 0 &&
+            bytes[5] == 3;
+    final raster =
+        bytes.length >= 8 &&
+        (bytes[0] == 0x89 && bytes[1] == 0x50 ||
+            bytes[0] == 0xff && bytes[1] == 0xd8 ||
+            bytes[0] == 0x47 && bytes[1] == 0x49 ||
+            bytes[0] == 0x42 && bytes[1] == 0x4d);
+    if (!wmf && !raster) {
+      throw const FormatException('此 Word 含暂不支持的公式或图片，请另存为 PDF 后打印。');
+    }
+    if (width == null ||
+        height == null ||
+        width <= 0 ||
+        height <= 0 ||
+        !width.isFinite ||
+        !height.isFinite) {
+      throw const FormatException('Word 中的公式或图片尺寸无效，请另存为 PDF 后打印。');
+    }
+    // Word 的 w:position 是半磅，负数表示下移。
+    final position =
+        double.tryParse(
+          props?.getElement('w:position')?.getAttribute('w:val') ?? '',
+        ) ??
+        0;
+    return OfficeImage(
+      bytes,
+      width: width,
+      height: height,
+      isWmf: wmf,
+      baseline: position / 2,
+    );
   }
 
   String? _readCoreTitle(Archive archive) {
@@ -221,14 +403,11 @@ class OfficeParser {
 
     for (final sheet in workbook.findAllElements('sheet')) {
       final name = sheet.getAttribute('name') ?? '工作表';
-      final relationId =
-          sheet.getAttribute('r:id') ?? sheet.getAttribute('id');
+      final relationId = sheet.getAttribute('r:id') ?? sheet.getAttribute('id');
       final target = relationships[relationId];
       if (target == null) continue;
 
-      final path = target.startsWith('/')
-          ? target.substring(1)
-          : 'xl/$target';
+      final path = target.startsWith('/') ? target.substring(1) : 'xl/$target';
       final xml = _readText(archive, path);
       if (xml == null) continue;
 
@@ -272,8 +451,9 @@ class OfficeParser {
       var nextColumn = 0;
       for (final cell in row.childElements.where((e) => e.localName == 'c')) {
         final reference = cell.getAttribute('r');
-        final columnIndex =
-            reference == null ? nextColumn : _columnIndex(reference);
+        final columnIndex = reference == null
+            ? nextColumn
+            : _columnIndex(reference);
         if (columnIndex >= maxColumns) {
           truncated = true;
           continue;
@@ -290,7 +470,8 @@ class OfficeParser {
       rows.add(values);
     }
 
-    while (rows.isNotEmpty && rows.last.every((value) => value.trim().isEmpty)) {
+    while (rows.isNotEmpty &&
+        rows.last.every((value) => value.trim().isEmpty)) {
       rows.removeLast();
     }
 
@@ -396,10 +577,37 @@ class OfficeParser {
 
   /// Excel 内置的日期 / 时间格式编号。
   static const Set<int> _builtinDateFormats = {
-    14, 15, 16, 17, 18, 19, 20, 21, 22,
-    27, 28, 29, 30, 31, 32, 33, 34, 35, 36,
-    45, 46, 47,
-    50, 51, 52, 53, 54, 55, 56, 57, 58,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    27,
+    28,
+    29,
+    30,
+    31,
+    32,
+    33,
+    34,
+    35,
+    36,
+    45,
+    46,
+    47,
+    50,
+    51,
+    52,
+    53,
+    54,
+    55,
+    56,
+    57,
+    58,
   };
 
   /// 粗略判断自定义格式是否是日期/时间：
@@ -460,9 +668,7 @@ class OfficeParser {
     if (xml == null) return const [];
     try {
       final document = XmlDocument.parse(xml);
-      return [
-        for (final si in document.findAllElements('si')) _textOf(si),
-      ];
+      return [for (final si in document.findAllElements('si')) _textOf(si)];
     } catch (_) {
       return const [];
     }

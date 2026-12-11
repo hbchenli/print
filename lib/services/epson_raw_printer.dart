@@ -41,9 +41,18 @@ import '../models/printer_device.dart';
 /// * 光栅是 RGB 三字节一像素，行内用 Epson 变体 RLE 压缩。
 /// * 多页共用一个作业头，每页重新下发 setj，不能为每页都做一次握手。
 class EpsonRawPrinter {
-  EpsonRawPrinter({this.timeout = const Duration(seconds: 20), this.dpi = 360});
+  EpsonRawPrinter({
+    this.timeout = const Duration(seconds: 20),
+    this.sendTimeout = const Duration(minutes: 2),
+    this.dpi = 360,
+  });
 
+  /// 建立连接的等待时间。
   final Duration timeout;
+
+  /// 每块数据等待本地发送队列排空的上限；打印机处理页面时可能暂停接收。
+  /// 每块成功后重新计时，不限制整个文件的总发送时间。
+  final Duration sendTimeout;
 
   /// 光栅化分辨率。360 与 setj 中 resolution=0 对应。
   final double dpi;
@@ -151,7 +160,7 @@ class EpsonRawPrinter {
           final header = _jobHeader(now: DateTime.now(), settings: settings);
           debugPrint('[RAW] 作业头 ${header.length} 字节');
           dump.add(header);
-          await _write(socket, header);
+          await writeData(socket, header, stage: '第 ${copy + 1} 份作业头');
 
           // 逐页光栅化：同一时刻只有一页位图驻留内存。
           // 多份时重新栅格化，而不是缓存所有页（A4 每页约 50 MB）。
@@ -169,12 +178,12 @@ class EpsonRawPrinter {
             final pageData = _pageCommands(page, settings: settings);
             debugPrint('[RAW] 第 ${sent + 1} 页命令 ${pageData.length} 字节, 开始发送');
             dump.add(pageData);
-            await _write(socket, pageData);
+            await writeData(socket, pageData, stage: '第 ${sent + 1} 页');
             // endp 的 0 表示最后一页，不能给多页作业的每一页都发送 0。
             hasNext = await raster.moveNext();
             final endPage = _endPage(hasNext ? 1 : 0);
             dump.add(endPage);
-            await _write(socket, endPage);
+            await writeData(socket, endPage, stage: '第 ${sent + 1} 页结束');
             debugPrint('[RAW] 第 ${sent + 1} 页发送完成');
             sent++;
             onProgress?.call(sent, 0);
@@ -182,7 +191,7 @@ class EpsonRawPrinter {
 
           debugPrint('[RAW] 发送作业尾 ${_jobFooter.length} 字节');
           dump.add(_jobFooter);
-          await _write(socket, _jobFooter);
+          await writeData(socket, _jobFooter, stage: '第 ${copy + 1} 份作业结束');
         } finally {
           await raster.cancel();
         }
@@ -204,13 +213,16 @@ class EpsonRawPrinter {
       }
 
       debugPrint('[RAW] 全部发送完成，关闭 socket');
-      await socket.close().timeout(timeout);
+      try {
+        await socket.close().timeout(sendTimeout);
+      } on TimeoutException {
+        debugPrint('[RAW] 关闭发送连接超时，作业数据已交给本地发送队列');
+        throw const EpsonRawException('打印数据已发送，但连接未正常结束。请先检查是否已出纸，避免重复打印。');
+      }
       if (receiveError != null) {
         throw EpsonRawException('打印连接异常：$receiveError');
       }
       debugPrint('[RAW] socket 已关闭，打印数据发送结束（未确认出纸）');
-    } on TimeoutException {
-      throw const EpsonRawException('发送打印数据超时，请检查打印机状态后重试');
     } on SocketException catch (error) {
       debugPrint('[RAW] SocketException: ${error.message}');
       throw EpsonRawException(
@@ -229,13 +241,40 @@ class EpsonRawPrinter {
   ///
   /// flush 只保证数据交给底层 socket，不是打印机的作业确认。
   /// TCP 本身有流控；分块写入可避免一次向本地发送队列添加整页数据。
-  Future<void> _write(Socket socket, Uint8List data) async {
+  @visibleForTesting
+  Future<void> writeData(
+    IOSink socket,
+    Uint8List data, {
+    required String stage,
+  }) async {
+    final elapsed = Stopwatch()..start();
+    var nextLogAt = 256 * 1024;
     for (var offset = 0; offset < data.length; offset += _chunkSize) {
       final end = offset + _chunkSize < data.length
           ? offset + _chunkSize
           : data.length;
       socket.add(Uint8List.sublistView(data, offset, end));
-      await socket.flush().timeout(timeout);
+      try {
+        await socket.flush().timeout(sendTimeout);
+      } on TimeoutException {
+        debugPrint(
+          '[RAW] $stage 发送停顿: flushed=$offset/${data.length}, '
+          'pending=${end - offset}, elapsed=${elapsed.elapsedMilliseconds}ms, '
+          'stallLimit=${sendTimeout.inMilliseconds}ms',
+        );
+        // 当前块可能已部分发送，不能重发该块或自动重试整个作业。
+        throw EpsonRawException(
+          '$stage发送超时，打印机长时间未继续接收数据。请检查缺纸、卡纸或报错状态，'
+          '确认是否已出纸后再重试。',
+        );
+      }
+      if (end >= nextLogAt || end == data.length) {
+        debugPrint(
+          '[RAW] $stage 本地发送队列已排空 $end/${data.length} 字节, '
+          '${elapsed.elapsedMilliseconds}ms（未确认出纸）',
+        );
+        nextLogAt = end + 256 * 1024;
+      }
       await Future<void>.delayed(_chunkDelay);
     }
   }
